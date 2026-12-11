@@ -73,7 +73,7 @@ Colstore) are fictional.
 
 ## AI tools and significant AI use
 
-- **Development:** AI coding assistants (GitHub Copilot CLI and Claude models) wrote most of the code,
+- **Development:** AI coding assistants (Claude models) wrote most of the code,
   tests and docs under my direction. I chose the design, the scenarios and the acceptance criteria,
   reviewed the output, and ran the tests. I take responsibility for the originality and license
   compliance of the submission.

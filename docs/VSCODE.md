@@ -1,7 +1,7 @@
 # Plumbline in VS Code
 
-Plumbline is an MCP server, so it works with any VS Code agent that supports MCP: GitHub
-Copilot in agent mode, and other MCP-capable extensions. There is no Plumbline extension.
+Plumbline is an MCP server, so it works with any VS Code agent that supports MCP: agent in agent mode (any
+MCP-capable extension). There is no Plumbline extension.
 
 > Status: the config follows VS Code's documented `mcp.json` format, but it has not been tested
 > against a live VS Code in this repository. If something differs in your VS Code version, the
@@ -35,13 +35,13 @@ If `plumbline` is installed in a virtual environment, use its full path as `comm
 example `"${workspaceFolder}/.venv/bin/plumbline"` (`.venv\\Scripts\\plumbline.exe` on Windows).
 
 **Start it.** Open `.vscode/mcp.json`; VS Code shows a **Start** lens above the server. You can also
-run **MCP: List Servers** from the Command Palette. Then open Copilot Chat, switch to **Agent**
+run **MCP: List Servers** from the Command Palette. Then open the chat view, switch to **Agent**
 mode, and open the tools picker: the Plumbline tools (`remember`, `recall`, `check`, `verify`, …)
 should be listed and ticked.
 
 **Tell the agent how to use it.** Copy
-[`skill/vscode/copilot-instructions.md`](../skill/vscode/copilot-instructions.md) to
-`.github/copilot-instructions.md` (or append it to the file if you already have one). Copilot
+[`skill/vscode/agent-instructions.md`](../skill/vscode/agent-instructions.md) to
+your agent's custom-instructions file (or append it to the file if you already have one). The agent
 includes that file in every chat, and it plays the role the skill and `SessionStart` hook play in
 Claude Code: call `check` first, `remember` with sources, `recall` before answering from memory.
 
@@ -60,7 +60,7 @@ Commit `.plumbline/memory.rl` and `.vscode/mcp.json` if the team should share th
 | | Claude Code | VS Code |
 | --- | --- | --- |
 | Config file | `claude mcp add …` or `.mcp.json` | `.vscode/mcp.json`, key `servers` |
-| Instructions | skill (`SKILL.md`) | `.github/copilot-instructions.md` |
+| Instructions | skill (`SKILL.md`) | your agent's custom-instructions file |
 | Stale check at session start | `SessionStart` hook runs automatically | none: the instructions ask the agent to call `check` (see below for a stricter option) |
 
 ### Optional: check on folder open
@@ -124,5 +124,5 @@ are re-fetched and hashed the same way.
 - **"… is held by another process" (exit code 5).** Something else has the store open, usually
   a second MCP server or a CLI command run while the server is up. Stop it, or use the agent's
   tools instead of the CLI.
-- **Agent never calls `check`.** Confirm `.github/copilot-instructions.md` is present and that
-  Copilot is in Agent mode. You can also start a chat with *"call plumbline check first"*.
+- **Agent never calls `check`.** Confirm the instructions file is present and that
+  the agent is in Agent mode. You can also start a chat with *"call plumbline check first"*.

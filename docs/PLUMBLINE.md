@@ -21,7 +21,7 @@ MCP server per project), and builders of multi-agent systems who need shared sta
 re-planning (swarm mode, one shared server).
 
 **Using it:** the [manual](docs/MANUAL.md) covers the concepts, solo and team workflows, the graph
-viewer, and a full CLI, MCP and Python reference. Using VS Code (Copilot agent mode)? See the
+viewer, and a full CLI, MCP and Python reference. Using VS Code (agent mode)? See the
 [VS Code guide](docs/VSCODE.md).
 
 ## Quick start

@@ -133,7 +133,7 @@ pytest -q        # about 2 minutes; the LangGraph demo tests skip without networ
 
 - **Contest Period:** everything here was written between 2026-11-30 and 2026-12-11. There is no earlier
   code, and nothing was imported from another project of mine.
-- **AI tools:** AI coding assistants (GitHub Copilot CLI and Claude models) wrote most of the code and
+- **AI tools:** AI coding assistants (Claude models) wrote most of the code and
   docs under my direction: I set the design and the demo scenarios, reviewed the output and run the
   tests. The tests use a scripted stand-in for the model. The real-LLM path in `demo/llm_agent.py`
   was also run once against Claude Sonnet on AWS Bedrock (`migrate.py --llm`): the model ported all four files

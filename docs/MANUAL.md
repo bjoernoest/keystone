@@ -247,7 +247,7 @@ What happens then:
 - **Sharing.** Commit `.plumbline/memory.rl` and the whole team shares the memory.
 
 Any MCP client works the same way; the server command is
-`plumbline --store .plumbline/memory.rl serve-mcp` (stdio). For VS Code (GitHub Copilot agent mode),
+`plumbline --store .plumbline/memory.rl serve-mcp` (stdio). For VS Code (agent mode),
 see [VSCODE.md](VSCODE.md).
 
 ---
