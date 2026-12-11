@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keystone — evidence structure</title>
+<style>
+  :root {
+    --bg: #0b1020; --panel: #121a2e; --ink: #e8edf7; --muted: #93a1bd;
+    --green: #3ddc97; --amber: #f6c85f; --red: #ff6b6b; --blue: #64b5ff;
+    --purple: #b39dff; --grey: #34405a; --line: #5c6f95;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+  header { padding: 18px 24px 10px; border-bottom: 1px solid #223052; }
+  h1 { font-size: 21px; margin: 0 0 4px; letter-spacing: .2px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  nav { display: flex; gap: 8px; padding: 12px 24px 0; flex-wrap: wrap; }
+  nav button { background: var(--panel); color: var(--muted); border: 1px solid #263657;
+    border-radius: 8px; padding: 8px 14px; cursor: pointer; font: inherit; }
+  nav button.active { color: var(--ink); border-color: var(--blue); background: #182642; }
+  main { padding: 16px 24px 28px; }
+  .cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .card { background: var(--panel); border: 1px solid #243353; border-radius: 10px; padding: 10px 14px; min-width: 150px; }
+  .card .big { font-size: 26px; font-weight: 700; }
+  .card .label { color: var(--muted); font-size: 12px; }
+  .card.warn .big { color: var(--amber); }
+  .card.bad .big { color: var(--red); }
+  .card.good .big { color: var(--green); }
+  #canvas { width: 100%; height: auto; background: #0d1428; border: 1px solid #223052; border-radius: 12px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin: 12px 0; flex-wrap: wrap; }
+  .toolbar button { background: #1a2a49; color: var(--ink); border: 1px solid #31456c; border-radius: 8px;
+    padding: 8px 14px; cursor: pointer; font: inherit; }
+  .toolbar button:hover { border-color: var(--blue); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+  .panel { background: var(--panel); border: 1px solid #243353; border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
+  .panel h3 { margin: 0 0 8px; font-size: 14px; }
+  .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); }
+  .path b { color: var(--ink); font-weight: 500; }
+  .node { transition: opacity .45s, filter .45s; cursor: default; }
+  .edge { transition: opacity .45s, stroke .45s, stroke-width .45s; }
+  .dim { opacity: .12; }
+  .removed { opacity: .15; filter: grayscale(1); }
+  .removed text { text-decoration: line-through; }
+  .pulse { animation: pulse 1.4s infinite; }
+  @keyframes pulse { 0%,100% { filter: drop-shadow(0 0 2px #ff6b6b); } 50% { filter: drop-shadow(0 0 12px #ff6b6b); } }
+  .honesty { color: var(--muted); font-size: 12px; margin-top: 14px; max-width: 900px; }
+  .order { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; }
+  .order span { background: #1a2a49; border: 1px solid #31456c; border-radius: 6px; padding: 4px 8px; }
+  .order i { color: var(--muted); font-style: normal; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Keystone — evidence structure</h1>
+  <div class="sub">Five citations can be one line of evidence. Computed from graph structure, not an LLM.</div>
+</header>
+<nav>
+  <button data-scene="echo" class="active">1 · Echo chamber</button>
+  <button data-scene="keystone">2 · Keystone</button>
+  <button data-scene="blast">3 · Blast radius</button>
+  <button data-scene="exresearch">4 · Example: research</button>
+  <button data-scene="excode">5 · Example: code</button>
+  <button data-scene="blastex">6 · Blast radius explorer</button>
+  <button data-scene="bridge" id="bridge-tab">7 · Plumbline → Keystone</button>
+</nav>
+<main>
+  <div class="cards" id="cards"></div>
+  <div class="toolbar" id="toolbar"></div>
+  <svg id="canvas" viewBox="0 0 1100 520" preserveAspectRatio="xMidYMid meet"></svg>
+  <div class="legend" id="legend"></div>
+  <div class="panel" id="detail"></div>
+  <div class="honesty" id="honesty"></div>
+</main>
+<script id="data" type="application/json">{"example":{"research":{"nodes":[{"id":"C1","kind":"Claim","created_at":1796721006.8067174,"text":"Neonicotinoid exposure reduces wild-bee abundance in farmland"},{"id":"C2","kind":"Claim","created_at":1796721006.8069005,"text":"Field-realistic doses impair bee foraging"},{"id":"C3","kind":"Claim","created_at":1796721006.8070674,"text":"The EU 2018 restrictions were followed by recovery"},{"id":"P1","kind":"Paper","created_at":1796721006.8072128,"text":"UK survey trend analysis"},{"id":"P2","kind":"Paper","created_at":1796721006.8073733,"text":"Regional re-analysis of the UK survey"},{"id":"P3","kind":"Paper","created_at":1796721006.807525,"text":"Meta-analysis of survey-based studies"},{"id":"P4","kind":"Paper","created_at":1796721006.8077118,"text":"Swedish field transects 2019"},{"id":"P5","kind":"Paper","created_at":1796721006.8078978,"text":"Lab dosing trial"},{"id":"P6","kind":"Paper","created_at":1796721006.8080537,"text":"Replication of the dosing trial"},{"id":"P7","kind":"Paper","created_at":1796721006.808199,"text":"Semi-field cage study"},{"id":"P8","kind":"Paper","created_at":1796721006.8083487,"text":"Post-ban monitoring"},{"id":"P9","kind":"Paper","created_at":1796721006.808499,"text":"Pesticide sales vs. decline"},{"id":"P10","kind":"Paper","created_at":1796721006.8087332,"text":"Occupancy modelling (2012)"},{"id":"P11","kind":"Paper","created_at":1796721006.8089352,"text":"Foraging assay protocol (2010)"},{"id":"D_survey","kind":"Dataset","created_at":1796721006.809077,"text":"UK national bee survey 1995-2015"},{"id":"D_swe","kind":"Dataset","created_at":1796721006.8092206,"text":"Swedish field transects 2019"},{"id":"D_lab","kind":"Dataset","created_at":1796721006.8093822,"text":"Lab dosing measurements, lab A"},{"id":"D_lab2","kind":"Dataset","created_at":1796721006.809526,"text":"Lab dosing measurements, lab B"},{"id":"D_cage","kind":"Dataset","created_at":1796721006.8096747,"text":"Semi-field cage counts"},{"id":"D_sales","kind":"Dataset","created_at":1796721006.8098261,"text":"National pesticide sales records"},{"id":"M_occ","kind":"Method","created_at":1796721006.8100176,"text":"Occupancy model v2"},{"id":"M_assay","kind":"Method","created_at":1796721006.810173,"text":"Foraging assay protocol"}],"edges":[{"src":"C1","rel":"SUPPORTED_BY","dst":"P8","confidence":1.0,"evidence":"P8 abstract","observed":false},{"src":"C1","rel":"SUPPORTED_BY","dst":"P4","confidence":1.0,"evidence":"P4 abstract","observed":false},{"src":"C1","rel":"SUPPORTED_BY","dst":"P3","confidence":1.0,"evidence":"P3 abstract","observed":false},{"src":"C1","rel":"SUPPORTED_BY","dst":"P2","confidence":1.0,"evidence":"P2 abstract","observed":false},{"src":"C1","rel":"SUPPORTED_BY","dst":"P1","confidence":1.0,"evidence":"P1 abstract","observed":false},{"src":"C2","rel":"SUPPORTED_BY","dst":"P7","confidence":1.0,"evidence":"P7 abstract","observed":false},{"src":"C2","rel":"SUPPORTED_BY","dst":"P6","confidence":1.0,"evidence":"P6 abstract","observed":false},{"src":"C2","rel":"SUPPORTED_BY","dst":"P5","confidence":1.0,"evidence":"P5 abstract","observed":false},{"src":"C3","rel":"SUPPORTED_BY","dst":"P9","confidence":1.0,"evidence":"P9 abstract","observed":false},{"src":"C3","rel":"SUPPORTED_BY","dst":"P8","confidence":1.0,"evidence":"P8 abstract","observed":false},{"src":"C3","rel":"SUPPORTED_BY","dst":"P3","confidence":1.0,"evidence":"P3 abstract","observed":false},{"src":"P1","rel":"DERIVES_FROM","dst":"D_survey","confidence":1.0,"evidence":"P1 data section","observed":false},{"src":"P1","rel":"USES","dst":"M_occ","confidence":1.0,"evidence":"P1 methods section","observed":false},{"src":"P2","rel":"DERIVES_FROM","dst":"D_survey","confidence":1.0,"evidence":"P2 data section","observed":false},{"src":"P2","rel":"USES","dst":"M_occ","confidence":1.0,"evidence":"P2 methods section","observed":false},{"src":"P3","rel":"DERIVES_FROM","dst":"D_survey","confidence":1.0,"evidence":"P3 data section","observed":false},{"src":"P4","rel":"DERIVES_FROM","dst":"D_swe","confidence":1.0,"evidence":"P4 data section","observed":false},{"src":"P4","rel":"USES","dst":"M_occ","confidence":1.0,"evidence":"P4 methods section","observed":false},{"src":"P5","rel":"DERIVES_FROM","dst":"D_lab","confidence":1.0,"evidence":"P5 data section","observed":false},{"src":"P5","rel":"USES","dst":"M_assay","confidence":1.0,"evidence":"P5 methods section","observed":false},{"src":"P6","rel":"DERIVES_FROM","dst":"D_lab2","confidence":1.0,"evidence":"P6 data section","observed":false},{"src":"P6","rel":"USES","dst":"M_assay","confidence":1.0,"evidence":"P6 methods section","observed":false},{"src":"P7","rel":"DERIVES_FROM","dst":"D_cage","confidence":1.0,"evidence":"P7 data section","observed":false},{"src":"P7","rel":"USES","dst":"M_assay","confidence":1.0,"evidence":"P7 methods section","observed":false},{"src":"P8","rel":"DERIVES_FROM","dst":"D_survey","confidence":1.0,"evidence":"P8 data section","observed":false},{"src":"P8","rel":"USES","dst":"M_occ","confidence":1.0,"evidence":"P8 methods section","observed":false},{"src":"P9","rel":"DERIVES_FROM","dst":"D_sales","confidence":1.0,"evidence":"P9 data section","observed":false},{"src":"M_occ","rel":"DERIVES_FROM","dst":"P10","confidence":1.0,"evidence":"original method paper","observed":false},{"src":"M_assay","rel":"DERIVES_FROM","dst":"P11","confidence":1.0,"evidence":"original method paper","observed":false}]},"claims":{"C1":{"text":"Neonicotinoid exposure reduces wild-bee abundance in farmland","support_count":5,"independent_lines":3,"roots":["D_survey","D_swe","P10"],"paths":[{"nodes":["C1","P8","D_survey"],"confidence":1.0,"observed":true},{"nodes":["C1","P4","D_swe"],"confidence":1.0,"observed":true},{"nodes":["C1","P2","M_occ","P10"],"confidence":1.0,"observed":true}]},"C2":{"text":"Field-realistic doses impair bee foraging","support_count":3,"independent_lines":3,"roots":["D_cage","D_lab","D_lab2","P11"],"paths":[{"nodes":["C2","P7","D_cage"],"confidence":1.0,"observed":true},{"nodes":["C2","P6","D_lab2"],"confidence":1.0,"observed":true},{"nodes":["C2","P5","D_lab"],"confidence":1.0,"observed":true}]},"C3":{"text":"The EU 2018 restrictions were followed by recovery","support_count":3,"independent_lines":3,"roots":["D_sales","D_survey","P10"],"paths":[{"nodes":["C3","P9","D_sales"],"confidence":1.0,"observed":true},{"nodes":["C3","P8","M_occ","P10"],"confidence":1.0,"observed":true},{"nodes":["C3","P3","D_survey"],"confidence":1.0,"observed":true}]}},"keystones":[{"node":"D_survey","kind":"Dataset","text":"UK national bee survey 1995-2015","targets_affected":2,"support_lost":2,"targets":["C1","C3"]},{"node":"M_occ","kind":"Method","text":"Occupancy model v2","targets_affected":2,"support_lost":2,"targets":["C1","C3"]},{"node":"P10","kind":"Paper","text":"Occupancy modelling (2012)","targets_affected":2,"support_lost":2,"targets":["C1","C3"]},{"node":"D_sales","kind":"Dataset","text":"National pesticide sales records","targets_affected":1,"support_lost":1,"targets":["C3"]},{"node":"D_swe","kind":"Dataset","text":"Swedish field transects 2019","targets_affected":1,"support_lost":1,"targets":["C1"]}],"code":{"nodes":[{"id":"pkg:pandas","kind":"PackageVersion","created_at":1796721006.8245978,"name":"pandas 2.2"},{"id":"pkg:statsmodels","kind":"PackageVersion","created_at":1796721006.824828,"name":"statsmodels 0.14"},{"id":"pkg:numpy","kind":"PackageVersion","created_at":1796721006.8250134,"name":"numpy 1.26"},{"id":"pkg:matplotlib","kind":"PackageVersion","created_at":1796721006.8255472,"name":"matplotlib 3.8"},{"id":"fn:load_survey","kind":"Function","created_at":1796721006.8257341,"name":"load_survey"},{"id":"fn:fit_occupancy","kind":"Function","created_at":1796721006.8259566,"name":"fit_occupancy"},{"id":"fn:dose_response","kind":"Function","created_at":1796721006.8261473,"name":"dose_response"},{"id":"fn:plot_trends","kind":"Function","created_at":1796721006.8264258,"name":"plot_trends"},{"id":"ep:run_analysis","kind":"EntryPoint","created_at":1796721006.82661,"name":"run_analysis"},{"id":"ep:make_report","kind":"EntryPoint","created_at":1796721006.8267758,"name":"make_report"},{"id":"test:load","kind":"Test","created_at":1796721006.8269353,"name":"test_load_survey"},{"id":"test:occupancy","kind":"Test","created_at":1796721006.8270943,"name":"test_fit_occupancy"},{"id":"test:dose","kind":"Test","created_at":1796721006.8272502,"name":"test_dose_response"},{"id":"test:report","kind":"Test","created_at":1796721006.8274171,"name":"test_make_report"},{"id":"unk:plugin","kind":"Unknown","created_at":1796721006.8275878,"name":"plot plugin (dynamic dispatch)","unresolved":"getattr(plugin, name)()"}],"edges":[{"src":"fn:load_survey","rel":"DEPENDS_ON","dst":"pkg:pandas","confidence":1.0,"evidence":"import pandas","observed":true},{"src":"fn:fit_occupancy","rel":"DEPENDS_ON","dst":"pkg:statsmodels","confidence":1.0,"evidence":"import statsmodels","observed":true},{"src":"fn:fit_occupancy","rel":"CALLS","dst":"fn:load_survey","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:dose_response","rel":"DEPENDS_ON","dst":"pkg:numpy","confidence":1.0,"evidence":"import numpy","observed":true},{"src":"fn:plot_trends","rel":"DEPENDS_ON","dst":"pkg:matplotlib","confidence":1.0,"evidence":"import matplotlib","observed":true},{"src":"fn:plot_trends","rel":"CALLS","dst":"fn:fit_occupancy","confidence":1.0,"evidence":"static call in plot_trends","observed":false},{"src":"fn:plot_trends","rel":"UNKNOWN_CALL","dst":"unk:plugin","confidence":1.0,"evidence":"dynamic dispatch in plot_trends","observed":false},{"src":"ep:run_analysis","rel":"CALLS","dst":"fn:dose_response","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"ep:run_analysis","rel":"CALLS","dst":"fn:fit_occupancy","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"ep:make_report","rel":"CALLS","dst":"fn:plot_trends","confidence":1.0,"evidence":"static call in make_report","observed":false},{"src":"test:load","rel":"CALLS","dst":"fn:load_survey","confidence":1.0,"evidence":"pytest trace","observed":true},{"src":"test:load","rel":"TESTS","dst":"fn:load_survey","confidence":1.0,"evidence":"pytest trace","observed":true},{"src":"test:occupancy","rel":"CALLS","dst":"fn:fit_occupancy","confidence":1.0,"evidence":"pytest trace","observed":true},{"src":"test:occupancy","rel":"TESTS","dst":"fn:fit_occupancy","confidence":1.0,"evidence":"pytest trace","observed":true},{"src":"test:dose","rel":"CALLS","dst":"fn:dose_response","confidence":1.0,"evidence":"pytest trace","observed":true},{"src":"test:dose","rel":"TESTS","dst":"fn:dose_response","confidence":1.0,"evidence":"pytest trace","observed":true},{"src":"test:report","rel":"CALLS","dst":"ep:make_report","confidence":1.0,"evidence":"pytest trace","observed":true},{"src":"test:report","rel":"TESTS","dst":"ep:make_report","confidence":1.0,"evidence":"pytest trace","observed":true}]},"blast":{"changed":"pkg:statsmodels","targets":["ep:make_report","ep:run_analysis","test:occupancy","test:report"],"must_targets":["ep:run_analysis","test:occupancy"],"may_targets":["ep:make_report","test:report"],"unresolved":[{"node":"unk:plugin","kind":"Unknown","detail":"plot plugin (dynamic dispatch)"}],"paths":{"ep:make_report":{"nodes":["pkg:statsmodels","fn:fit_occupancy","fn:plot_trends","ep:make_report"],"confidence":1.0,"observed":false},"ep:run_analysis":{"nodes":["pkg:statsmodels","fn:fit_occupancy","ep:run_analysis"],"confidence":1.0,"observed":true},"test:occupancy":{"nodes":["pkg:statsmodels","fn:fit_occupancy","test:occupancy"],"confidence":1.0,"observed":true},"test:report":{"nodes":["pkg:statsmodels","fn:fit_occupancy","fn:plot_trends","ep:make_report","test:report"],"confidence":1.0,"observed":false}},"rerun_order":["pkg:statsmodels","fn:fit_occupancy","ep:run_analysis","fn:plot_trends","ep:make_report","test:occupancy","test:report"]}},"blastex":{"graph":{"nodes":[{"id":"pkg:httpcore","kind":"PackageVersion","created_at":1796721006.859811,"name":"httpcore 1.0"},{"id":"pkg:httpx","kind":"PackageVersion","created_at":1796721006.8600252,"name":"httpx 0.27"},{"id":"pkg:stripe","kind":"PackageVersion","created_at":1796721006.8601975,"name":"stripe 9.0"},{"id":"pkg:pydantic","kind":"PackageVersion","created_at":1796721006.8603609,"name":"pydantic 2.7"},{"id":"pkg:sqlalchemy","kind":"PackageVersion","created_at":1796721006.8605206,"name":"sqlalchemy 2.0"},{"id":"pkg:redis","kind":"PackageVersion","created_at":1796721006.8606894,"name":"redis 5.0"},{"id":"pkg:jinja2","kind":"PackageVersion","created_at":1796721006.860837,"name":"jinja2 3.1"},{"id":"pkg:dateutil","kind":"PackageVersion","created_at":1796721006.8609838,"name":"python-dateutil 2.9"},{"id":"fn:http_request","kind":"Function","created_at":1796721006.861151,"name":"http_client.request"},{"id":"fn:charge","kind":"Function","created_at":1796721006.861305,"name":"payments.charge"},{"id":"fn:refund","kind":"Function","created_at":1796721006.8614657,"name":"payments.refund"},{"id":"fn:create_order","kind":"Function","created_at":1796721006.8616228,"name":"orders.create_order"},{"id":"fn:cancel_order","kind":"Function","created_at":1796721006.8617697,"name":"orders.cancel_order"},{"id":"fn:list_orders","kind":"Function","created_at":1796721006.8619134,"name":"orders.list_orders"},{"id":"fn:db_save","kind":"Function","created_at":1796721006.8620598,"name":"db.save"},{"id":"fn:db_load","kind":"Function","created_at":1796721006.862211,"name":"db.load"},{"id":"fn:cache_get","kind":"Function","created_at":1796721006.8623798,"name":"cache.get"},{"id":"fn:cache_drop","kind":"Function","created_at":1796721006.8625293,"name":"cache.invalidate"},{"id":"fn:render_invoice","kind":"Function","created_at":1796721006.8626833,"name":"reports.render_invoice"},{"id":"fn:parse_date","kind":"Function","created_at":1796721006.8628502,"name":"utils.parse_date"},{"id":"fn:send_email","kind":"Function","created_at":1796721006.863049,"name":"notify.send_email"},{"id":"ep:post_orders","kind":"EntryPoint","created_at":1796721006.863465,"name":"POST /orders"},{"id":"ep:delete_orders","kind":"EntryPoint","created_at":1796721006.8641222,"name":"DELETE /orders/{id}"},{"id":"ep:get_orders","kind":"EntryPoint","created_at":1796721006.864369,"name":"GET /orders"},{"id":"ep:nightly_invoices","kind":"EntryPoint","created_at":1796721006.8645244,"name":"job: nightly_invoices"},{"id":"ep:notify_job","kind":"EntryPoint","created_at":1796721006.864708,"name":"job: notify_customers"},{"id":"test:create","kind":"Test","created_at":1796721006.8649173,"name":"test_create_order"},{"id":"test:cancel","kind":"Test","created_at":1796721006.865077,"name":"test_cancel_order"},{"id":"test:list","kind":"Test","created_at":1796721006.8652678,"name":"test_list_orders"},{"id":"test:invoice","kind":"Test","created_at":1796721006.865433,"name":"test_nightly_invoices"},{"id":"test:email","kind":"Test","created_at":1796721006.86561,"name":"test_send_email"},{"id":"test:date","kind":"Test","created_at":1796721006.8657646,"name":"test_parse_date"},{"id":"test:cache","kind":"Test","created_at":1796721006.865958,"name":"test_cache_roundtrip"},{"id":"unk:template_hook","kind":"Unknown","created_at":1796721006.8661203,"name":"template hook (dynamic dispatch)","unresolved":"getattr(hooks, name)()"}],"edges":[{"src":"pkg:httpx","rel":"DEPENDS_ON","dst":"pkg:httpcore","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:http_request","rel":"DEPENDS_ON","dst":"pkg:httpx","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:charge","rel":"CALLS","dst":"fn:http_request","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:charge","rel":"DEPENDS_ON","dst":"pkg:stripe","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:refund","rel":"DEPENDS_ON","dst":"pkg:stripe","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:refund","rel":"CALLS","dst":"fn:http_request","confidence":1.0,"evidence":"static analysis","observed":false},{"src":"fn:create_order","rel":"DEPENDS_ON","dst":"pkg:pydantic","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:create_order","rel":"CALLS","dst":"fn:cache_drop","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:create_order","rel":"CALLS","dst":"fn:db_save","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:create_order","rel":"CALLS","dst":"fn:charge","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:cancel_order","rel":"CALLS","dst":"fn:db_save","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:cancel_order","rel":"CALLS","dst":"fn:refund","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:list_orders","rel":"CALLS","dst":"fn:parse_date","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:list_orders","rel":"CALLS","dst":"fn:cache_get","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:list_orders","rel":"CALLS","dst":"fn:db_load","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:db_save","rel":"DEPENDS_ON","dst":"pkg:sqlalchemy","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:db_load","rel":"DEPENDS_ON","dst":"pkg:sqlalchemy","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:cache_get","rel":"DEPENDS_ON","dst":"pkg:redis","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:cache_drop","rel":"DEPENDS_ON","dst":"pkg:redis","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:render_invoice","rel":"DEPENDS_ON","dst":"pkg:jinja2","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:render_invoice","rel":"CALLS","dst":"fn:db_load","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:parse_date","rel":"DEPENDS_ON","dst":"pkg:dateutil","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:send_email","rel":"DEPENDS_ON","dst":"pkg:jinja2","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"fn:send_email","rel":"CALLS","dst":"fn:http_request","confidence":1.0,"evidence":"static analysis","observed":false},{"src":"fn:send_email","rel":"UNKNOWN_CALL","dst":"unk:template_hook","confidence":1.0,"evidence":"dynamic dispatch in send_email","observed":false},{"src":"ep:post_orders","rel":"CALLS","dst":"fn:create_order","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"ep:delete_orders","rel":"CALLS","dst":"fn:cancel_order","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"ep:get_orders","rel":"CALLS","dst":"fn:list_orders","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"ep:nightly_invoices","rel":"CALLS","dst":"fn:render_invoice","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"ep:notify_job","rel":"CALLS","dst":"fn:send_email","confidence":1.0,"evidence":"static analysis","observed":false},{"src":"test:create","rel":"CALLS","dst":"ep:post_orders","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"test:cancel","rel":"CALLS","dst":"ep:delete_orders","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"test:list","rel":"CALLS","dst":"ep:get_orders","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"test:invoice","rel":"CALLS","dst":"ep:nightly_invoices","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"test:email","rel":"CALLS","dst":"ep:notify_job","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"test:date","rel":"CALLS","dst":"fn:parse_date","confidence":1.0,"evidence":"runtime trace","observed":true},{"src":"test:cache","rel":"CALLS","dst":"fn:cache_get","confidence":1.0,"evidence":"runtime trace","observed":true}]},"results":{"pkg:httpcore":{"name":"httpcore 1.0","reachable":["ep:delete_orders","ep:notify_job","ep:post_orders","fn:cancel_order","fn:charge","fn:create_order","fn:http_request","fn:refund","fn:send_email","pkg:httpx","test:cancel","test:create","test:email"],"must_targets":["ep:post_orders","test:create"],"may_targets":["ep:delete_orders","ep:notify_job","test:cancel","test:email"],"unresolved":[{"node":"unk:template_hook","kind":"Unknown","detail":"template hook (dynamic dispatch)"}],"rerun_order":["pkg:httpcore","pkg:httpx","fn:http_request","fn:charge","fn:create_order","ep:post_orders","fn:refund","fn:cancel_order","ep:delete_orders","fn:send_email","ep:notify_job","test:cancel","test:create","test:email"],"paths":{"ep:delete_orders":{"nodes":["pkg:httpcore","pkg:httpx","fn:http_request","fn:refund","fn:cancel_order","ep:delete_orders"],"confidence":1.0,"observed":false},"ep:notify_job":{"nodes":["pkg:httpcore","pkg:httpx","fn:http_request","fn:send_email","ep:notify_job"],"confidence":1.0,"observed":false},"ep:post_orders":{"nodes":["pkg:httpcore","pkg:httpx","fn:http_request","fn:charge","fn:create_order","ep:post_orders"],"confidence":1.0,"observed":true},"test:cancel":{"nodes":["pkg:httpcore","pkg:httpx","fn:http_request","fn:refund","fn:cancel_order","ep:delete_orders","test:cancel"],"confidence":1.0,"observed":false},"test:create":{"nodes":["pkg:httpcore","pkg:httpx","fn:http_request","fn:charge","fn:create_order","ep:post_orders","test:create"],"confidence":1.0,"observed":true},"test:email":{"nodes":["pkg:httpcore","pkg:httpx","fn:http_request","fn:send_email","ep:notify_job","test:email"],"confidence":1.0,"observed":false}}},"pkg:httpx":{"name":"httpx 0.27","reachable":["ep:delete_orders","ep:notify_job","ep:post_orders","fn:cancel_order","fn:charge","fn:create_order","fn:http_request","fn:refund","fn:send_email","test:cancel","test:create","test:email"],"must_targets":["ep:post_orders","test:create"],"may_targets":["ep:delete_orders","ep:notify_job","test:cancel","test:email"],"unresolved":[{"node":"unk:template_hook","kind":"Unknown","detail":"template hook (dynamic dispatch)"}],"rerun_order":["pkg:httpx","fn:http_request","fn:charge","fn:create_order","ep:post_orders","fn:refund","fn:cancel_order","ep:delete_orders","fn:send_email","ep:notify_job","test:cancel","test:create","test:email"],"paths":{"ep:delete_orders":{"nodes":["pkg:httpx","fn:http_request","fn:refund","fn:cancel_order","ep:delete_orders"],"confidence":1.0,"observed":false},"ep:notify_job":{"nodes":["pkg:httpx","fn:http_request","fn:send_email","ep:notify_job"],"confidence":1.0,"observed":false},"ep:post_orders":{"nodes":["pkg:httpx","fn:http_request","fn:charge","fn:create_order","ep:post_orders"],"confidence":1.0,"observed":true},"test:cancel":{"nodes":["pkg:httpx","fn:http_request","fn:refund","fn:cancel_order","ep:delete_orders","test:cancel"],"confidence":1.0,"observed":false},"test:create":{"nodes":["pkg:httpx","fn:http_request","fn:charge","fn:create_order","ep:post_orders","test:create"],"confidence":1.0,"observed":true},"test:email":{"nodes":["pkg:httpx","fn:http_request","fn:send_email","ep:notify_job","test:email"],"confidence":1.0,"observed":false}}},"pkg:stripe":{"name":"stripe 9.0","reachable":["ep:delete_orders","ep:post_orders","fn:cancel_order","fn:charge","fn:create_order","fn:refund","test:cancel","test:create"],"must_targets":["ep:delete_orders","ep:post_orders","test:cancel","test:create"],"may_targets":[],"unresolved":[],"rerun_order":["pkg:stripe","fn:charge","fn:create_order","ep:post_orders","fn:refund","fn:cancel_order","ep:delete_orders","test:cancel","test:create"],"paths":{"ep:delete_orders":{"nodes":["pkg:stripe","fn:refund","fn:cancel_order","ep:delete_orders"],"confidence":1.0,"observed":true},"ep:post_orders":{"nodes":["pkg:stripe","fn:charge","fn:create_order","ep:post_orders"],"confidence":1.0,"observed":true},"test:cancel":{"nodes":["pkg:stripe","fn:refund","fn:cancel_order","ep:delete_orders","test:cancel"],"confidence":1.0,"observed":true},"test:create":{"nodes":["pkg:stripe","fn:charge","fn:create_order","ep:post_orders","test:create"],"confidence":1.0,"observed":true}}},"pkg:pydantic":{"name":"pydantic 2.7","reachable":["ep:post_orders","fn:create_order","test:create"],"must_targets":["ep:post_orders","test:create"],"may_targets":[],"unresolved":[],"rerun_order":["pkg:pydantic","fn:create_order","ep:post_orders","test:create"],"paths":{"ep:post_orders":{"nodes":["pkg:pydantic","fn:create_order","ep:post_orders"],"confidence":1.0,"observed":true},"test:create":{"nodes":["pkg:pydantic","fn:create_order","ep:post_orders","test:create"],"confidence":1.0,"observed":true}}},"pkg:sqlalchemy":{"name":"sqlalchemy 2.0","reachable":["ep:delete_orders","ep:get_orders","ep:nightly_invoices","ep:post_orders","fn:cancel_order","fn:create_order","fn:db_load","fn:db_save","fn:list_orders","fn:render_invoice","test:cancel","test:create","test:invoice","test:list"],"must_targets":["ep:delete_orders","ep:get_orders","ep:nightly_invoices","ep:post_orders","test:cancel","test:create","test:invoice","test:list"],"may_targets":[],"unresolved":[],"rerun_order":["pkg:sqlalchemy","fn:db_load","fn:db_save","fn:cancel_order","ep:delete_orders","fn:create_order","ep:post_orders","fn:list_orders","ep:get_orders","fn:render_invoice","ep:nightly_invoices","test:cancel","test:create","test:invoice","test:list"],"paths":{"ep:delete_orders":{"nodes":["pkg:sqlalchemy","fn:db_save","fn:cancel_order","ep:delete_orders"],"confidence":1.0,"observed":true},"ep:get_orders":{"nodes":["pkg:sqlalchemy","fn:db_load","fn:list_orders","ep:get_orders"],"confidence":1.0,"observed":true},"ep:nightly_invoices":{"nodes":["pkg:sqlalchemy","fn:db_load","fn:render_invoice","ep:nightly_invoices"],"confidence":1.0,"observed":true},"ep:post_orders":{"nodes":["pkg:sqlalchemy","fn:db_save","fn:create_order","ep:post_orders"],"confidence":1.0,"observed":true},"test:cancel":{"nodes":["pkg:sqlalchemy","fn:db_save","fn:cancel_order","ep:delete_orders","test:cancel"],"confidence":1.0,"observed":true},"test:create":{"nodes":["pkg:sqlalchemy","fn:db_save","fn:create_order","ep:post_orders","test:create"],"confidence":1.0,"observed":true},"test:invoice":{"nodes":["pkg:sqlalchemy","fn:db_load","fn:render_invoice","ep:nightly_invoices","test:invoice"],"confidence":1.0,"observed":true},"test:list":{"nodes":["pkg:sqlalchemy","fn:db_load","fn:list_orders","ep:get_orders","test:list"],"confidence":1.0,"observed":true}}},"pkg:redis":{"name":"redis 5.0","reachable":["ep:get_orders","ep:post_orders","fn:cache_drop","fn:cache_get","fn:create_order","fn:list_orders","test:cache","test:create","test:list"],"must_targets":["ep:get_orders","ep:post_orders","test:cache","test:create","test:list"],"may_targets":[],"unresolved":[],"rerun_order":["pkg:redis","fn:cache_drop","fn:cache_get","fn:create_order","ep:post_orders","fn:list_orders","ep:get_orders","test:cache","test:create","test:list"],"paths":{"ep:get_orders":{"nodes":["pkg:redis","fn:cache_get","fn:list_orders","ep:get_orders"],"confidence":1.0,"observed":true},"ep:post_orders":{"nodes":["pkg:redis","fn:cache_drop","fn:create_order","ep:post_orders"],"confidence":1.0,"observed":true},"test:cache":{"nodes":["pkg:redis","fn:cache_get","test:cache"],"confidence":1.0,"observed":true},"test:create":{"nodes":["pkg:redis","fn:cache_drop","fn:create_order","ep:post_orders","test:create"],"confidence":1.0,"observed":true},"test:list":{"nodes":["pkg:redis","fn:cache_get","fn:list_orders","ep:get_orders","test:list"],"confidence":1.0,"observed":true}}},"pkg:jinja2":{"name":"jinja2 3.1","reachable":["ep:nightly_invoices","ep:notify_job","fn:render_invoice","fn:send_email","test:email","test:invoice"],"must_targets":["ep:nightly_invoices","test:invoice"],"may_targets":["ep:notify_job","test:email"],"unresolved":[{"node":"unk:template_hook","kind":"Unknown","detail":"template hook (dynamic dispatch)"}],"rerun_order":["pkg:jinja2","fn:render_invoice","ep:nightly_invoices","fn:send_email","ep:notify_job","test:email","test:invoice"],"paths":{"ep:nightly_invoices":{"nodes":["pkg:jinja2","fn:render_invoice","ep:nightly_invoices"],"confidence":1.0,"observed":true},"ep:notify_job":{"nodes":["pkg:jinja2","fn:send_email","ep:notify_job"],"confidence":1.0,"observed":false},"test:email":{"nodes":["pkg:jinja2","fn:send_email","ep:notify_job","test:email"],"confidence":1.0,"observed":false},"test:invoice":{"nodes":["pkg:jinja2","fn:render_invoice","ep:nightly_invoices","test:invoice"],"confidence":1.0,"observed":true}}},"pkg:dateutil":{"name":"python-dateutil 2.9","reachable":["ep:get_orders","fn:list_orders","fn:parse_date","test:date","test:list"],"must_targets":["ep:get_orders","test:date","test:list"],"may_targets":[],"unresolved":[],"rerun_order":["pkg:dateutil","fn:parse_date","fn:list_orders","ep:get_orders","test:date","test:list"],"paths":{"ep:get_orders":{"nodes":["pkg:dateutil","fn:parse_date","fn:list_orders","ep:get_orders"],"confidence":1.0,"observed":true},"test:date":{"nodes":["pkg:dateutil","fn:parse_date","test:date"],"confidence":1.0,"observed":true},"test:list":{"nodes":["pkg:dateutil","fn:parse_date","fn:list_orders","ep:get_orders","test:list"],"confidence":1.0,"observed":true}}}},"tests":["test:cache","test:cancel","test:create","test:date","test:email","test:invoice","test:list"]},"echo":{"graph":{"nodes":[{"id":"C2","kind":"Claim","created_at":1796721006.7704797,"text":"Warming shifts ranges upward"},{"id":"P1","kind":"Paper","created_at":1796721006.771613,"text":"Paper 1"},{"id":"P2","kind":"Paper","created_at":1796721006.7723238,"text":"Paper 2"},{"id":"P3","kind":"Paper","created_at":1796721006.7728643,"text":"Paper 3"},{"id":"P4","kind":"Paper","created_at":1796721006.7734983,"text":"Paper 4"},{"id":"P5","kind":"Paper","created_at":1796721006.7740567,"text":"Paper 5"},{"id":"P6","kind":"Paper","created_at":1796721006.7745624,"text":"Paper 6"},{"id":"P7","kind":"Paper","created_at":1796721006.7750666,"text":"Paper 7"},{"id":"H","kind":"Dataset","created_at":1796721006.7755783,"text":"Herbarium sheets 1900-1950"},{"id":"F6","kind":"Dataset","created_at":1796721006.7774243,"text":"Field transects A"},{"id":"F7","kind":"Dataset","created_at":1796721006.7776194,"text":"Field transects B"}],"edges":[{"src":"C2","rel":"SUPPORTED_BY","dst":"P7","confidence":1.0,"evidence":"abstract P7","observed":false},{"src":"C2","rel":"SUPPORTED_BY","dst":"P6","confidence":1.0,"evidence":"abstract P6","observed":false},{"src":"C2","rel":"SUPPORTED_BY","dst":"P5","confidence":1.0,"evidence":"abstract P5","observed":false},{"src":"C2","rel":"SUPPORTED_BY","dst":"P4","confidence":1.0,"evidence":"abstract P4","observed":false},{"src":"C2","rel":"SUPPORTED_BY","dst":"P3","confidence":1.0,"evidence":"abstract P3","observed":false},{"src":"C2","rel":"SUPPORTED_BY","dst":"P2","confidence":1.0,"evidence":"abstract P2","observed":false},{"src":"C2","rel":"SUPPORTED_BY","dst":"P1","confidence":1.0,"evidence":"abstract P1","observed":false},{"src":"P1","rel":"DERIVES_FROM","dst":"H","confidence":1.0,"observed":false},{"src":"P2","rel":"DERIVES_FROM","dst":"H","confidence":1.0,"observed":false},{"src":"P3","rel":"DERIVES_FROM","dst":"H","confidence":1.0,"observed":false},{"src":"P4","rel":"DERIVES_FROM","dst":"H","confidence":1.0,"observed":false},{"src":"P5","rel":"DERIVES_FROM","dst":"H","confidence":1.0,"observed":false},{"src":"P6","rel":"DERIVES_FROM","dst":"F6","confidence":1.0,"observed":false},{"src":"P7","rel":"DERIVES_FROM","dst":"F7","confidence":1.0,"observed":false}]},"target":"C2","support_count":7,"independent_lines":3,"roots":["F6","F7","H"],"paths":[{"nodes":["C2","P7","F7"],"confidence":1.0,"observed":true},{"nodes":["C2","P6","F6"],"confidence":1.0,"observed":true},{"nodes":["C2","P5","H"],"confidence":1.0,"observed":true}]},"keystone":{"graph":{"nodes":[{"id":"C1","kind":"Claim","created_at":1796721006.784028,"text":"Claim 1"},{"id":"C2","kind":"Claim","created_at":1796721006.7842243,"text":"Claim 2"},{"id":"C3","kind":"Claim","created_at":1796721006.784396,"text":"Claim 3"},{"id":"P9","kind":"Paper","created_at":1796721006.7845793,"text":"Original method paper"},{"id":"M","kind":"Method","created_at":1796721006.7847693,"text":"Thinning method"},{"id":"F1","kind":"Paper","created_at":1796721006.785382,"text":"Figure 1"},{"id":"F2","kind":"Paper","created_at":1796721006.786436,"text":"Figure 2"},{"id":"F3","kind":"Paper","created_at":1796721006.7883604,"text":"Figure 3"}],"edges":[{"src":"C1","rel":"SUPPORTED_BY","dst":"F1","confidence":1.0,"observed":false},{"src":"C2","rel":"SUPPORTED_BY","dst":"F2","confidence":1.0,"observed":false},{"src":"C3","rel":"SUPPORTED_BY","dst":"F3","confidence":1.0,"observed":false},{"src":"M","rel":"DERIVES_FROM","dst":"P9","confidence":1.0,"observed":false},{"src":"F1","rel":"USES","dst":"M","confidence":1.0,"observed":false},{"src":"F2","rel":"USES","dst":"M","confidence":1.0,"observed":false},{"src":"F3","rel":"USES","dst":"M","confidence":1.0,"observed":false}]},"targets":["C1","C2","C3"],"node":"M","text":"Thinning method","support_lost":3,"targets_affected":3,"before":{"C1":1,"C2":1,"C3":1},"after":{"C1":0,"C2":0,"C3":0}},"blast":{"graph":{"nodes":[{"id":"pkg:httpcore","kind":"PackageVersion","created_at":1796721006.7944589,"name":"httpcore"},{"id":"pkg:httpx","kind":"PackageVersion","created_at":1796721006.7946656,"name":"httpx"},{"id":"fn:httpx.request","kind":"Function","created_at":1796721006.7948513,"name":"httpx.request"},{"id":"fn:post_invoice","kind":"Function","created_at":1796721006.7950208,"name":"post_invoice"},{"id":"fn:invoice_sync","kind":"EntryPoint","created_at":1796721006.7952335,"name":"invoice_sync"},{"id":"fn:parse_date","kind":"Function","created_at":1796721006.7961154,"name":"parse_date"},{"id":"fn:validate","kind":"Function","created_at":1796721006.7964163,"name":"validate_invoice"},{"id":"test:invoice","kind":"Test","created_at":1796721006.7966473,"name":"test_invoice_sync"},{"id":"test:date","kind":"Test","created_at":1796721006.7968924,"name":"test_parse_date"}],"edges":[{"src":"fn:httpx.request","rel":"DEPENDS_ON","dst":"pkg:httpcore","confidence":1.0,"observed":true},{"src":"fn:httpx.request","rel":"USES","dst":"pkg:httpx","confidence":1.0,"observed":true},{"src":"fn:httpx.request","rel":"USES","dst":"pkg:httpcore","confidence":1.0,"observed":true},{"src":"fn:post_invoice","rel":"CALLS","dst":"fn:httpx.request","confidence":1.0,"observed":true},{"src":"fn:invoice_sync","rel":"CALLS","dst":"fn:post_invoice","confidence":1.0,"observed":true},{"src":"fn:validate","rel":"CALLS","dst":"fn:parse_date","confidence":1.0,"observed":true},{"src":"test:invoice","rel":"CALLS","dst":"fn:invoice_sync","confidence":1.0,"observed":true},{"src":"test:invoice","rel":"TESTS","dst":"fn:invoice_sync","confidence":1.0,"observed":true},{"src":"test:date","rel":"CALLS","dst":"fn:parse_date","confidence":1.0,"observed":true},{"src":"test:date","rel":"TESTS","dst":"fn:parse_date","confidence":1.0,"observed":true}]},"changed":"pkg:httpcore","targets":["fn:invoice_sync","test:invoice"],"must_targets":["fn:invoice_sync","test:invoice"],"may_targets":[],"paths":{"fn:invoice_sync":{"nodes":["pkg:httpcore","fn:httpx.request","fn:post_invoice","fn:invoice_sync"],"confidence":1.0,"observed":true},"test:invoice":{"nodes":["pkg:httpcore","fn:httpx.request","fn:post_invoice","fn:invoice_sync","test:invoice"],"confidence":1.0,"observed":true}},"rerun_order":["pkg:httpcore","fn:httpx.request","fn:post_invoice","fn:invoice_sync","test:invoice"]},"bridge":{"ids":{"fast":"a-7","host":"a-12","ops":"a-15","decision":"d-16","task":"t-17","changes":"legal.md"},"before":{"graph":{"nodes":[{"id":"f-1","kind":"Fact","created_at":1796721006.9848678,"plumbline":"Fact","status":"valid","text":"Graphly docs page 1: handles deep graph queries"},{"id":"origin:docs.graphly.test","kind":"Origin","created_at":1796721006.9850776,"text":"docs.graphly.test"},{"id":"src-2","kind":"Source","created_at":1796721006.9852285,"skind":"url","plumbline":"Source","status":"valid","text":"url: https://docs.graphly.test/p1"},{"id":"f-3","kind":"Fact","created_at":1796721006.9857514,"plumbline":"Fact","status":"valid","text":"Graphly docs page 2: handles deep graph queries"},{"id":"src-4","kind":"Source","created_at":1796721006.9859254,"skind":"url","plumbline":"Source","status":"valid","text":"url: https://docs.graphly.test/p2"},{"id":"f-5","kind":"Fact","created_at":1796721006.986391,"plumbline":"Fact","status":"valid","text":"Graphly docs page 3: handles deep graph queries"},{"id":"src-6","kind":"Source","created_at":1796721006.986569,"skind":"url","plumbline":"Source","status":"valid","text":"url: https://docs.graphly.test/p3"},{"id":"a-7","kind":"Assumption","created_at":1796721006.9870124,"plumbline":"Assumption","status":"unverified","text":"Graphly handles our 6-hop supplier queries"},{"id":"f-8","kind":"Fact","created_at":1796721006.9871724,"plumbline":"Fact","status":"valid","text":"Brief: keep data in our cluster"},{"id":"src-9","kind":"Source","created_at":1796721006.9873142,"skind":"file","plumbline":"Source","status":"valid","text":"file: brief.md"},{"id":"f-10","kind":"Fact","created_at":1796721006.9874568,"plumbline":"Fact","status":"valid","text":"Legal: data may not leave the EU"},{"id":"src-11","kind":"Source","created_at":1796721006.9876053,"skind":"file","plumbline":"Source","status":"valid","text":"file: legal.md"},{"id":"a-12","kind":"Assumption","created_at":1796721006.9877498,"plumbline":"Assumption","status":"unverified","text":"The data must stay in our own EU cluster"},{"id":"f-13","kind":"Fact","created_at":1796721006.9878848,"plumbline":"Fact","status":"unverified","text":"Platform lead says the team can run it"},{"id":"src-14","kind":"Source","created_at":1796721006.988019,"skind":"user","plumbline":"Source","status":"valid","text":"user: platform lead, standup"},{"id":"a-15","kind":"Assumption","created_at":1796721006.9881604,"plumbline":"Assumption","status":"unverified","text":"The team can run Kubernetes"},{"id":"d-16","kind":"Decision","created_at":1796721006.9882975,"plumbline":"Decision","status":"valid","text":"Recommend Graphly, self-hosted"},{"id":"t-17","kind":"Task","created_at":1796721006.9884386,"plumbline":"Task","status":"open","text":"Draft the rollout plan"}],"edges":[{"src":"f-1","rel":"SUPPORTED_BY","dst":"src-2","confidence":1.0,"observed":false},{"src":"src-2","rel":"DERIVES_FROM","dst":"origin:docs.graphly.test","confidence":1.0,"observed":false},{"src":"f-3","rel":"SUPPORTED_BY","dst":"src-4","confidence":1.0,"observed":false},{"src":"src-4","rel":"DERIVES_FROM","dst":"origin:docs.graphly.test","confidence":1.0,"observed":false},{"src":"f-5","rel":"SUPPORTED_BY","dst":"src-6","confidence":1.0,"observed":false},{"src":"src-6","rel":"DERIVES_FROM","dst":"origin:docs.graphly.test","confidence":1.0,"observed":false},{"src":"a-7","rel":"SUPPORTED_BY","dst":"f-1","confidence":1.0,"observed":false},{"src":"a-7","rel":"SUPPORTED_BY","dst":"f-3","confidence":1.0,"observed":false},{"src":"a-7","rel":"SUPPORTED_BY","dst":"f-5","confidence":1.0,"observed":false},{"src":"f-8","rel":"SUPPORTED_BY","dst":"src-9","confidence":1.0,"observed":false},{"src":"f-10","rel":"SUPPORTED_BY","dst":"src-11","confidence":1.0,"observed":false},{"src":"a-12","rel":"SUPPORTED_BY","dst":"f-8","confidence":1.0,"observed":false},{"src":"a-12","rel":"SUPPORTED_BY","dst":"f-10","confidence":1.0,"observed":false},{"src":"f-13","rel":"SUPPORTED_BY","dst":"src-14","confidence":1.0,"observed":false},{"src":"a-15","rel":"SUPPORTED_BY","dst":"f-13","confidence":1.0,"observed":false},{"src":"d-16","rel":"SUPPORTED_BY","dst":"a-7","confidence":1.0,"observed":false},{"src":"d-16","rel":"SUPPORTED_BY","dst":"a-12","confidence":1.0,"observed":false},{"src":"d-16","rel":"SUPPORTED_BY","dst":"a-15","confidence":1.0,"observed":false},{"src":"t-17","rel":"DEPENDS_ON","dst":"d-16","confidence":1.0,"observed":false}]},"signals":[{"node":"a-7","kind":"Assumption","text":"Graphly handles our 6-hop supplier queries","severity":"echo","independent_lines":1,"independent_lines_declared":1,"citations":3,"roots":["origin:docs.graphly.test"],"exposure":2,"dependents":["d-16","t-17"],"blocks":["t-17"],"message":"[keystone] a-7 3 citations but only 1 independent line(s). Sources: origin:docs.graphly.test. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."},{"node":"a-15","kind":"Assumption","text":"The team can run Kubernetes","severity":"thin","independent_lines":1,"independent_lines_declared":1,"citations":1,"roots":["src-14"],"exposure":2,"dependents":["d-16","t-17"],"blocks":["t-17"],"message":"[keystone] a-15 rests on only 1 independent line(s) of evidence. Sources: src-14. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."}]},"after":{"graph":{"nodes":[{"id":"f-1","kind":"Fact","created_at":1796721007.1045613,"plumbline":"Fact","status":"valid","text":"Graphly docs page 1: handles deep graph queries"},{"id":"origin:docs.graphly.test","kind":"Origin","created_at":1796721007.1047778,"text":"docs.graphly.test"},{"id":"src-2","kind":"Source","created_at":1796721007.1049635,"skind":"url","plumbline":"Source","status":"valid","text":"url: https://docs.graphly.test/p1"},{"id":"f-3","kind":"Fact","created_at":1796721007.1055496,"plumbline":"Fact","status":"valid","text":"Graphly docs page 2: handles deep graph queries"},{"id":"src-4","kind":"Source","created_at":1796721007.1057713,"skind":"url","plumbline":"Source","status":"valid","text":"url: https://docs.graphly.test/p2"},{"id":"f-5","kind":"Fact","created_at":1796721007.1063185,"plumbline":"Fact","status":"valid","text":"Graphly docs page 3: handles deep graph queries"},{"id":"src-6","kind":"Source","created_at":1796721007.106512,"skind":"url","plumbline":"Source","status":"valid","text":"url: https://docs.graphly.test/p3"},{"id":"a-7","kind":"Assumption","created_at":1796721007.1070242,"plumbline":"Assumption","status":"unverified","text":"Graphly handles our 6-hop supplier queries"},{"id":"f-8","kind":"Fact","created_at":1796721007.1072102,"plumbline":"Fact","status":"valid","text":"Brief: keep data in our cluster"},{"id":"src-9","kind":"Source","created_at":1796721007.1073747,"skind":"file","plumbline":"Source","status":"valid","text":"file: brief.md"},{"id":"f-10","kind":"Fact","created_at":1796721007.1075482,"plumbline":"Fact","status":"stale","text":"Legal: data may not leave the EU"},{"id":"src-11","kind":"Source","created_at":1796721007.107712,"skind":"file","plumbline":"Source","status":"valid","text":"file: legal.md"},{"id":"a-12","kind":"Assumption","created_at":1796721007.1078749,"plumbline":"Assumption","status":"stale","text":"The data must stay in our own EU cluster"},{"id":"f-13","kind":"Fact","created_at":1796721007.1080294,"plumbline":"Fact","status":"unverified","text":"Platform lead says the team can run it"},{"id":"src-14","kind":"Source","created_at":1796721007.1081877,"skind":"user","plumbline":"Source","status":"valid","text":"user: platform lead, standup"},{"id":"a-15","kind":"Assumption","created_at":1796721007.1083558,"plumbline":"Assumption","status":"unverified","text":"The team can run Kubernetes"},{"id":"d-16","kind":"Decision","created_at":1796721007.1085167,"plumbline":"Decision","status":"at_risk","text":"Recommend Graphly, self-hosted"},{"id":"t-17","kind":"Task","created_at":1796721007.1086988,"plumbline":"Task","status":"open","text":"Draft the rollout plan"}],"edges":[{"src":"f-1","rel":"SUPPORTED_BY","dst":"src-2","confidence":1.0,"observed":false},{"src":"src-2","rel":"DERIVES_FROM","dst":"origin:docs.graphly.test","confidence":1.0,"observed":false},{"src":"f-3","rel":"SUPPORTED_BY","dst":"src-4","confidence":1.0,"observed":false},{"src":"src-4","rel":"DERIVES_FROM","dst":"origin:docs.graphly.test","confidence":1.0,"observed":false},{"src":"f-5","rel":"SUPPORTED_BY","dst":"src-6","confidence":1.0,"observed":false},{"src":"src-6","rel":"DERIVES_FROM","dst":"origin:docs.graphly.test","confidence":1.0,"observed":false},{"src":"a-7","rel":"SUPPORTED_BY","dst":"f-1","confidence":1.0,"observed":false},{"src":"a-7","rel":"SUPPORTED_BY","dst":"f-3","confidence":1.0,"observed":false},{"src":"a-7","rel":"SUPPORTED_BY","dst":"f-5","confidence":1.0,"observed":false},{"src":"f-8","rel":"SUPPORTED_BY","dst":"src-9","confidence":1.0,"observed":false},{"src":"f-10","rel":"SUPPORTED_BY","dst":"src-11","confidence":1.0,"observed":false},{"src":"a-12","rel":"SUPPORTED_BY","dst":"f-8","confidence":1.0,"observed":false},{"src":"a-12","rel":"SUPPORTED_BY","dst":"f-10","confidence":1.0,"observed":false},{"src":"f-13","rel":"SUPPORTED_BY","dst":"src-14","confidence":1.0,"observed":false},{"src":"a-15","rel":"SUPPORTED_BY","dst":"f-13","confidence":1.0,"observed":false},{"src":"d-16","rel":"SUPPORTED_BY","dst":"a-7","confidence":1.0,"observed":false},{"src":"d-16","rel":"SUPPORTED_BY","dst":"a-12","confidence":1.0,"observed":false},{"src":"d-16","rel":"SUPPORTED_BY","dst":"a-15","confidence":1.0,"observed":false},{"src":"t-17","rel":"DEPENDS_ON","dst":"d-16","confidence":1.0,"observed":false}]},"signals":[{"node":"a-12","kind":"Assumption","text":"The data must stay in our own EU cluster","severity":"eroded","independent_lines":1,"independent_lines_declared":2,"citations":1,"roots":["src-9"],"exposure":2,"dependents":["d-16","t-17"],"blocks":["t-17"],"message":"[keystone] a-12 lost evidence: 2 independent line(s) declared, 1 left. Sources: src-9. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."},{"node":"a-7","kind":"Assumption","text":"Graphly handles our 6-hop supplier queries","severity":"echo","independent_lines":1,"independent_lines_declared":1,"citations":3,"roots":["origin:docs.graphly.test"],"exposure":2,"dependents":["d-16","t-17"],"blocks":["t-17"],"message":"[keystone] a-7 3 citations but only 1 independent line(s). Sources: origin:docs.graphly.test. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."},{"node":"a-15","kind":"Assumption","text":"The team can run Kubernetes","severity":"thin","independent_lines":1,"independent_lines_declared":1,"citations":1,"roots":["src-14"],"exposure":2,"dependents":["d-16","t-17"],"blocks":["t-17"],"message":"[keystone] a-15 rests on only 1 independent line(s) of evidence. Sources: src-14. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."}]},"changed_source":"legal.md","stale":["f-10","a-12"]},"honesty":"Independence is a structural metric under a declared policy, not truth. Blast radius is limited to resolved static and observed edges."}</script>
+<script>
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const NS = 'http://www.w3.org/2000/svg';
+const KIND_COLOR = { Claim:'#b39dff', Paper:'#64b5ff', Dataset:'#3ddc97', Method:'#f6c85f',
+  Function:'#64b5ff', PackageVersion:'#ff6b6b', EntryPoint:'#3ddc97', Test:'#3ddc97',
+  Module:'#64b5ff', Source:'#64b5ff', Unknown:'#ff6b6b',
+  Origin:'#f6c85f', Fact:'#64b5ff', Assumption:'#b39dff', Decision:'#3ddc97', Task:'#93a1bd' };
+const MEMORY_KINDS = ['Source','Origin','Fact','Assumption','Decision','Task'];
+const REL_COLOR = { SUPPORTED_BY:'#3ddc97', DERIVES_FROM:'#5c6f95', USES:'#64b5ff',
+  CALLS:'#f6c85f', DEPENDS_ON:'#ff6b6b', TESTS:'#3ddc97', UNKNOWN_CALL:'#ff6b6b' };
+let scene = 'echo';
+let showIndependent = false;
+let removed = false;
+let exClaim = 'C1';
+let blastPkg = 'pkg:httpcore';
+let bridgeAfter = false;
+
+function el(name, attrs, parent) {
+  const e = document.createElementNS(NS, name);
+  for (const [k,v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function label(n) { return n.name || n.text || n.ref || n.id; }
+function short(s, n=22) { s = String(s); return s.length > n ? s.slice(0,n-1)+'…' : s; }
+
+// Layered layout: roots left, dependents right. Edges point dependent -> dependency,
+// so we reverse them for layout.
+function layout(graph) {
+  const nodes = graph.nodes.map(n => ({...n}));
+  const ids = new Set(nodes.map(n => n.id));
+  const forward = {}, reverse = {};
+  nodes.forEach(n => { forward[n.id] = []; reverse[n.id] = []; });
+  graph.edges.forEach(e => {
+    if (!ids.has(e.src) || !ids.has(e.dst)) return;
+    forward[e.dst].push(e.src); reverse[e.src].push(e.dst);
+  });
+  const layer = {};
+  const visiting = new Set();
+  function depth(id) {
+    if (layer[id] !== undefined) return layer[id];
+    if (visiting.has(id)) return 0; // cycle guard
+    visiting.add(id);
+    const preds = reverse[id] || [];
+    const d = preds.length ? Math.max(...preds.map(p => depth(p) + 1)) : 0;
+    visiting.delete(id);
+    layer[id] = d;
+    return d;
+  }
+  nodes.forEach(n => depth(n.id));
+  // Pull dependency-free nodes next to their first dependent so edges do not span the page.
+  nodes.forEach(n => {
+    if ((reverse[n.id] || []).length) return;
+    const users = (forward[n.id] || []).map(u => layer[u]);
+    if (users.length) layer[n.id] = Math.max(0, Math.min(...users) - 1);
+  });
+  const maxLayer = Math.max(0, ...Object.values(layer));
+  const groups = {};
+  nodes.forEach(n => { (groups[layer[n.id]] ||= []).push(n); });
+  const neighbours = {};
+  nodes.forEach(n => { neighbours[n.id] = [...(forward[n.id] || []), ...(reverse[n.id] || [])]; });
+  // Barycentre sweeps over all neighbours (edges can span layers) to cut crossings.
+  const rank = {};
+  const reindex = () => Object.values(groups).forEach(g => g.forEach((n, i) => rank[n.id] = (i + 0.5) / g.length));
+  reindex();
+  for (let pass = 0; pass < 8; pass++) {
+    const order = pass % 2 ? [...Array(maxLayer + 1).keys()].reverse() : [...Array(maxLayer + 1).keys()];
+    order.forEach(l => {
+      const g = groups[l] || [];
+      const bary = n => {
+        const nb = neighbours[n.id].filter(x => rank[x] !== undefined);
+        return nb.length ? nb.reduce((t, x) => t + rank[x], 0) / nb.length : rank[n.id];
+      };
+      const key = {}; g.forEach(n => key[n.id] = bary(n));
+      g.sort((x, y) => key[x.id] - key[y.id] || (x.id < y.id ? -1 : 1));
+      g.forEach((n, i) => rank[n.id] = (i + 0.5) / g.length);
+    });
+  }
+  const colW = 215, left = 95, right = 95, top = 30, bottom = 30;
+  const W = Math.max(1100, maxLayer * colW + left + right);
+  const H = Math.max(520, Math.max(...Object.values(groups).map(g => g.length)) * 46 + top + bottom);
+  const xstep = maxLayer ? (W-left-right)/maxLayer : 0;
+  const positioned = {};
+  for (let l = 0; l <= maxLayer; l++) {
+    const g = groups[l] || [];
+    const ystep = (H-top-bottom) / Math.max(g.length, 1);
+    g.forEach((n,i) => {
+      positioned[n.id] = {...n, x: left + l*xstep, y: top + ystep*(i+0.5), layer: l};
+    });
+  }
+  return { W, H, nodes: Object.values(positioned), edges: graph.edges.filter(e => positioned[e.src] && positioned[e.dst]), positioned };
+}
+
+function draw(graph, opts) {
+  opts = opts || {};
+  const svg = document.getElementById('canvas');
+  svg.innerHTML = '';
+  const L = layout(graph);
+  svg.setAttribute('viewBox', `0 0 ${L.W} ${L.H}`);
+  const byId = L.positioned;
+  const edgeEls = [];
+  const nodeEls = {};
+  const highlightEdges = opts.highlightEdges || new Set();
+  const highlightNodes = opts.highlightNodes || new Set();
+  const fadedNodes = opts.fadedNodes || new Set();
+  const removedNodes = opts.removedNodes || new Set();
+  const changed = opts.changed;
+  L.edges.forEach((e,i) => {
+    const a = byId[e.src], b = byId[e.dst];
+    const key = e.src+'|'+e.rel+'|'+e.dst;
+    const active = highlightEdges.size === 0 || highlightEdges.has(key);
+    const dx = Math.max(35, (b.x-a.x)*0.5);
+    const path = el('path', {
+      d: `M ${a.x} ${a.y} C ${a.x+dx} ${a.y}, ${b.x-dx} ${b.y}, ${b.x} ${b.y}`,
+      fill: 'none', stroke: REL_COLOR[e.rel] || '#5c6f95',
+      'stroke-width': highlightEdges.has(key) ? 2.5 : 1.2,
+      'stroke-opacity': active ? (L.edges.length > 60 ? 0.45 : 0.85) : 0.16,
+      class: 'edge' + (highlightEdges.has(key) ? ' hot' : '')
+    }, svg);
+    edgeEls.push({el:path, key, src:e.src, dst:e.dst});
+  });
+  L.nodes.forEach(n => {
+    const g = el('g', {class:'node', transform:`translate(${n.x},${n.y})`}, svg);
+    const active = (!highlightNodes.size || highlightNodes.has(n.id)) && !fadedNodes.has(n.id);
+    const isRemoved = removedNodes.has(n.id);
+    if (isRemoved) g.classList.add('removed');
+    else if (!active) g.classList.add('dim');
+    const w = 150, h = 34;
+    el('title', {}, g).textContent = `${label(n)} (${n.kind})`;
+    const color = KIND_COLOR[n.kind] || '#93a1bd';
+    el('rect', {x:-w/2, y:-h/2, width:w, height:h, rx:8, fill:'#131e36',
+      stroke: changed === n.id ? '#ff6b6b' : color, 'stroke-width': changed === n.id ? 2.5 : 1.3}, g);
+    if (changed === n.id) g.classList.add('pulse');
+    const t = el('text', {x:0, y:1, 'text-anchor':'middle', fill:'#e8edf7', 'font-size':11.5,
+      'font-family':'ui-monospace, Menlo, monospace'}, g);
+    t.textContent = short(label(n), 26);
+    const k = el('text', {x:0, y:13, 'text-anchor':'middle', fill:color, 'font-size':8.5,
+      'font-family':'system-ui, sans-serif'}, g);
+    k.textContent = n.kind;
+    nodeEls[n.id] = g;
+  });
+  return {edgeEls, nodeEls, L};
+}
+
+function card(label, value, cls) {
+  return `<div class="card ${cls||''}"><div class="big">${value}</div><div class="label">${label}</div></div>`;
+}
+function pathStr(nodes) {
+  return nodes.map(n => `<b>${short(n,28)}</b>`).join(' → ');
+}
+
+function renderEcho() {
+  const d = DATA.echo;
+  document.getElementById('cards').innerHTML =
+    card('support edges', d.support_count) +
+    card('independent lines', d.independent_lines, 'warn') +
+    card('distinct roots', d.roots.length);
+  document.getElementById('toolbar').innerHTML =
+    `<button id="toggle">Show independent lines</button>` +
+    `<span class="sub">Click to see which paths actually count.</span>`;
+  document.getElementById('legend').innerHTML = legend();
+  const pathEdges = new Set();
+  d.paths.forEach(p => { for (let i=0;i<p.nodes.length-1;i++) pathEdges.add(p.nodes[i]+'|SUPPORTED_BY|'+p.nodes[i+1]); });
+  // DERIVES_FROM and USES can also be on a path; match by consecutive pair regardless of rel
+  const pairEdges = new Set(d.paths.flatMap(p => p.nodes.slice(0,-1).map((n,i) => n+'|'+p.nodes[i+1])));
+  const graph = d.graph;
+  const hl = showIndependent ? new Set(graph.edges.filter(e => pairEdges.has(e.src+'|'+e.dst)).map(e => e.src+'|'+e.rel+'|'+e.dst)) : new Set();
+  draw(graph, {highlightEdges: hl, highlightNodes: showIndependent ? new Set(d.paths.flatMap(p=>p.nodes)) : new Set()});
+  document.getElementById('detail').innerHTML = `<h3>What happened</h3>
+    <div class="path">${d.support_count} papers support C2, but ${d.support_count-2} of them reuse dataset H.
+    The independent roots are ${d.roots.map(r=>'<b>'+r+'</b>').join(', ')}.
+    A citation counter says ${d.support_count}; the graph says ${d.independent_lines}.</div>`;
+  document.getElementById('toggle').onclick = () => { showIndependent = !showIndependent;
+    document.getElementById('toggle').textContent = showIndependent ? 'Show all citations' : 'Show independent lines';
+    renderEcho(); };
+}
+
+function renderKeystone() {
+  const d = DATA.keystone;
+  document.getElementById('cards').innerHTML =
+    card('keystone node', d.node, 'bad') +
+    card('claims affected', d.targets_affected, 'warn') +
+    card('support lines lost', d.support_lost, 'bad');
+  document.getElementById('toolbar').innerHTML =
+    `<button id="remove">Remove ${d.node}</button>` +
+    `<span class="sub">Counterfactual: if this method is wrong, what collapses?</span>`;
+  document.getElementById('legend').innerHTML = legend();
+  const downstream = new Set([d.node]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    d.graph.edges.forEach(e => { if (downstream.has(e.dst) && !downstream.has(e.src)) { downstream.add(e.src); changed = true; } });
+  }
+  const affectedClaims = d.targets.filter(t => downstream.has(t));
+  draw(d.graph, {removedNodes: removed ? downstream : new Set(),
+    highlightNodes: removed ? new Set([...d.targets, d.node]) : new Set(),
+    fadedNodes: removed ? new Set([...downstream].filter(x => !d.targets.includes(x) && x !== d.node)) : new Set()});
+  const beforeAfter = d.targets.map(t => `<b>${t}</b>: ${d.before[t]} → ${removed ? d.after[t] : d.before[t]}`).join(' · ');
+  document.getElementById('detail').innerHTML = `<h3>Counterfactual</h3>
+    <div class="path">${d.text} (${d.node}) is load-bearing. ${removed ? 'Removed: dependent claims lose their support.' : 'Click to remove it.'}</div>
+    <div class="path" style="margin-top:8px">Independent lines — ${beforeAfter}</div>`;
+  document.getElementById('remove').onclick = () => { removed = !removed;
+    document.getElementById('remove').textContent = removed ? `Restore ${d.node}` : `Remove ${d.node}`;
+    renderKeystone(); };
+}
+
+function renderBlast() {
+  const d = DATA.blast;
+  const pathNodes = new Set(Object.values(d.paths).flatMap(p => p.nodes));
+  document.getElementById('cards').innerHTML =
+    card('changed package', d.changed, 'bad') +
+    card('must-affected', d.must_targets.length, 'warn') +
+    card('may-affected', d.may_targets.length) +
+    card('tests to rerun', d.must_targets.filter(t=>t.startsWith('test:')).length, 'good');
+  document.getElementById('toolbar').innerHTML =
+    `<span class="sub">Red = changed. Orange = reachable. Dimmed = not reached by the resolved model.</span>`;
+  document.getElementById('legend').innerHTML = legend();
+  const pathPairs = new Set(Object.values(d.paths).flatMap(p => p.nodes.slice(0,-1).map((n,i) => n+'|'+p.nodes[i+1])));
+  const pathEdges = new Set(d.graph.edges.filter(e => pathPairs.has(e.src+'|'+e.dst)).map(e => e.src+'|'+e.rel+'|'+e.dst));
+  draw(d.graph, {changed: d.changed, highlightNodes: pathNodes, highlightEdges: pathEdges});
+  const order = d.rerun_order.map(n=>`<span>${short(n,24)}</span>`).join('<i>→</i>');
+  document.getElementById('detail').innerHTML = `<h3>Rerun order</h3><div class="order">${order}</div>
+    <div class="path" style="margin-top:10px">Affected test: <b>${d.must_targets.find(t=>t.startsWith('test:'))||'none'}</b>.
+    Unaffected: parse_date is not reachable from httpcore.</div>`;
+}
+
+function renderExResearch() {
+  const d = DATA.example, c = d.claims[exClaim];
+  document.getElementById('cards').innerHTML =
+    card('papers/support edges', c.support_count) +
+    card('independent lines', c.independent_lines, 'warn') +
+    card('distinct roots', c.roots.length);
+  document.getElementById('toolbar').innerHTML =
+    Object.keys(d.claims).map(k => `<button data-claim="${k}"${k===exClaim?' class="active"':''}>${k}</button>`).join('') +
+    `<span class="sub">${c.text}</span>`;
+  document.getElementById('legend').innerHTML = legend();
+  const pairs = new Set(c.paths.flatMap(p => p.nodes.slice(0,-1).map((n,i) => n+'|'+p.nodes[i+1])));
+  const hl = new Set(d.research.edges.filter(e => pairs.has(e.src+'|'+e.dst)).map(e => e.src+'|'+e.rel+'|'+e.dst));
+  draw(d.research, {highlightEdges: hl, highlightNodes: new Set(c.paths.flatMap(p => p.nodes))});
+  const ks = d.keystones.map(k => `<div class="path"><b>${k.node}</b> ${short(k.text,40)} — removing it costs ${k.support_lost} line(s) across ${k.targets_affected} claim(s)</div>`).join('');
+  document.getElementById('detail').innerHTML = `<h3>${exClaim}: ${c.support_count} papers, ${c.independent_lines} independent lines</h3>
+    <div class="path">Roots: ${c.roots.map(r=>'<b>'+r+'</b>').join(', ')}</div>
+    <h3 style="margin-top:12px">Keystones across all claims</h3>${ks}`;
+  document.querySelectorAll('#toolbar button[data-claim]').forEach(b => b.onclick = () => { exClaim = b.dataset.claim; renderExResearch(); });
+}
+
+function renderExCode() {
+  const d = DATA.example, b = d.blast;
+  const pathNodes = new Set(Object.values(b.paths).flatMap(p => p.nodes));
+  document.getElementById('cards').innerHTML =
+    card('changed package', b.changed, 'bad') +
+    card('must-affected', b.must_targets.length, 'warn') +
+    card('may-affected', b.may_targets.length) +
+    card('unresolved calls', b.unresolved.length, b.unresolved.length ? 'bad' : 'good');
+  document.getElementById('toolbar').innerHTML =
+    `<span class="sub">Observed paths are must-affected; static-only paths are may-affected; dynamic dispatch is reported, never assumed safe.</span>`;
+  document.getElementById('legend').innerHTML = legend();
+  const pairs = new Set(Object.values(b.paths).flatMap(p => p.nodes.slice(0,-1).map((n,i) => n+'|'+p.nodes[i+1])));
+  const hl = new Set(d.code.edges.filter(e => pairs.has(e.src+'|'+e.dst)).map(e => e.src+'|'+e.rel+'|'+e.dst));
+  draw(d.code, {changed: b.changed, highlightNodes: pathNodes, highlightEdges: hl});
+  const order = b.rerun_order.map(n=>`<span>${short(n,24)}</span>`).join('<i>→</i>');
+  document.getElementById('detail').innerHTML = `<h3>Rerun order</h3><div class="order">${order}</div>
+    <div class="path" style="margin-top:10px">Must rerun: <b>${b.must_targets.join(', ')||'none'}</b>.
+    May be affected (static only): <b>${b.may_targets.join(', ')||'none'}</b>.
+    Unresolved: <b>${b.unresolved.map(u=>u.detail).join(', ')||'none'}</b>.
+    Not reached: test_load_survey, test_dose_response.</div>`;
+}
+
+function renderBlastEx() {
+  const d = DATA.blastex, r = d.results[blastPkg];
+  document.getElementById('cards').innerHTML =
+    card('changed package', r.name, 'bad') +
+    card('must rerun', r.must_targets.length, 'warn') +
+    card('may be affected', r.may_targets.length) +
+    card('tests not reached', d.tests.filter(t => !r.must_targets.includes(t) && !r.may_targets.includes(t)).length, 'good') +
+    card('unresolved calls', r.unresolved.length, r.unresolved.length ? 'bad' : 'good');
+  document.getElementById('toolbar').innerHTML =
+    Object.entries(d.results).map(([k,v]) => `<button data-pkg="${k}"${k===blastPkg?' class="active"':''}>${v.name}</button>`).join('') +
+    `<span class="sub">Pick a package that changed.</span>`;
+  document.getElementById('legend').innerHTML = legend();
+  const pathNodes = new Set(Object.values(r.paths).flatMap(p => p.nodes));
+  const pairs = new Set(Object.values(r.paths).flatMap(p => p.nodes.slice(0,-1).map((n,i) => n+'|'+p.nodes[i+1])));
+  const hl = new Set(d.graph.edges.filter(e => pairs.has(e.src+'|'+e.dst)).map(e => e.src+'|'+e.rel+'|'+e.dst));
+  draw(d.graph, {changed: blastPkg, highlightNodes: pathNodes, highlightEdges: hl});
+  const name = id => (d.graph.nodes.find(n => n.id === id) || {}).name || id;
+  const order = r.rerun_order.map(n=>`<span>${short(name(n),24)}</span>`).join('<i>→</i>');
+  const list = ids => ids.map(name).join(', ') || 'none';
+  document.getElementById('detail').innerHTML = `<h3>Rerun order</h3><div class="order">${order}</div>
+    <div class="path" style="margin-top:10px">Must rerun (observed path): <b>${list(r.must_targets)}</b></div>
+    <div class="path">May be affected (static path only): <b>${list(r.may_targets)}</b></div>
+    <div class="path">Unresolved dynamic calls: <b>${r.unresolved.map(u=>u.detail).join(', ') || 'none'}</b></div>
+    <div class="path">Not reached: <b>${list(d.tests.filter(t => !r.must_targets.includes(t) && !r.may_targets.includes(t)))}</b></div>`;
+  document.querySelectorAll('#toolbar button[data-pkg]').forEach(b => b.onclick = () => { blastPkg = b.dataset.pkg; renderBlastEx(); });
+}
+
+function legend(kinds) {
+  const hide = ['Origin','Fact','Assumption','Decision','Task'];
+  return Object.entries(KIND_COLOR).filter(([k]) => kinds ? kinds.includes(k) : !hide.includes(k)).map(([k,c]) => `<span><span class="dot" style="background:${c}"></span>${k}</span>`).join('');
+}
+function renderBridge() {
+  const d = DATA.bridge, v = bridgeAfter ? d.after : d.before;
+  const dead = new Set(v.graph.nodes.filter(n => ['stale','contradicted','invalid'].includes(n.status)).map(n => n.id));
+  const changedSrc = (v.graph.nodes.find(n => n.plumbline === 'Source' && String(n.text).endsWith(d.changed_source)) || {}).id;
+  const sev = {unsupported:'bad', eroded:'bad', echo:'warn', thin:'warn'};
+  document.getElementById('cards').innerHTML =
+    card('beliefs checked', v.graph.nodes.filter(n => n.plumbline === 'Assumption').length) +
+    card('weak support', v.signals.length, v.signals.length ? 'warn' : 'good') +
+    card('stale in Plumbline', dead.size, dead.size ? 'bad' : 'good') +
+    card('questions to file', v.signals.length, v.signals.length ? 'warn' : 'good');
+  document.getElementById('toolbar').innerHTML =
+    `<button data-after="0"${bridgeAfter?'':' class="active"'}>Before</button>` +
+    `<button data-after="1"${bridgeAfter?' class="active"':''}>After ${d.changed_source} changed</button>` +
+    `<span class="sub">Plumbline detects the change; Keystone counts the independent support that is left.</span>`;
+  document.getElementById('legend').innerHTML = legend(MEMORY_KINDS);
+  draw(v.graph, {changed: bridgeAfter ? changedSrc : undefined, fadedNodes: dead});
+  const rows = v.signals.map(s => `<div class="path"><b class="${sev[s.severity]}">${s.severity}</b> ${s.node}
+    — ${short(s.text, 70)}: <b>${s.independent_lines}</b> independent line(s) from ${s.citations} citation(s),
+    ${s.exposure} decision(s)/task(s) rest on it.</div>`).join('');
+  document.getElementById('detail').innerHTML = `<h3>Weak support (becomes a Plumbline question)</h3>${rows || '<div class="path">None.</div>'}
+    <div class="path" style="margin-top:10px">Three Graphly doc pages are one origin, so they are one line. After the source changes,
+    the belief that rested on it loses a line. <code>keystone weak store.rl --push</code> files each one as a question
+    in Plumbline; <code>--block</code> also blocks the tasks that rest on it.</div>`;
+  document.querySelectorAll('#toolbar button[data-after]').forEach(b => b.onclick = () => { bridgeAfter = b.dataset.after === '1'; renderBridge(); });
+}
+
+function render() {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.scene === scene));
+  if (scene === 'echo') renderEcho();
+  else if (scene === 'keystone') renderKeystone();
+  else if (scene === 'exresearch') renderExResearch();
+  else if (scene === 'excode') renderExCode();
+  else if (scene === 'blastex') renderBlastEx();
+  else if (scene === 'bridge') renderBridge();
+  else renderBlast();
+  document.getElementById('honesty').textContent = DATA.honesty;
+}
+if (!DATA.bridge) document.getElementById('bridge-tab').remove();
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { scene = b.dataset.scene; render(); });
+render();
+</script>
+</body>
+</html>

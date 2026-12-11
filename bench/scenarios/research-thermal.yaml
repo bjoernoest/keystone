@@ -1,0 +1,4 @@
+base: ../../demo/research/scenario.yaml
+name: research-thermal
+description: A corrected thermal report invalidates the chosen cell after all work is done.
+truly_affected: [t_thermal_report, t_bms_limits]   # hand-labelled: only the thermal work

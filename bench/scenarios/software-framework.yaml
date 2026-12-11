@@ -1,0 +1,4 @@
+base: ../../demo/software/scenario.yaml
+name: software-framework
+description: Routely 3.0 removes a routing API after the Ledger route layer is done.
+truly_affected: [t_router, t_contract]   # hand-labelled: only the route implementation and tests

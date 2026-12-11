@@ -1,0 +1,18 @@
+base: ../../demo/scenario.yaml
+name: editorial-fix
+description: DBX rewords its license file; the license itself is unchanged.
+change:
+  description: DBX makes an editorial wording change to LICENSE.md.
+  copy: {from: changes/dbx-license-editorial.md, to: docs/dbx/LICENSE.md}
+recheck: {}                                        # re-reading shows the fact still holds
+replan: {}
+truly_affected: []
+expected:
+  stale_after_check: [f_dbx_license, a_dbx_oss]
+  at_risk_after_check: [d_eval_dbx, d_rec, t_dbx_deploy, t_dbx_schema]
+  contradicted: []
+  invalidated: []
+  reopened: []
+  untouched: [t_dbx_deploy, t_dbx_schema, t_k8s_ns, t_backup, t_gql_schema, t_api_auth, t_graphly_notes, t_colstore_notes]
+  re_checks: 1                                     # one re-check of the root cause, no rework
+  superseded: []

@@ -1,0 +1,92 @@
+# The framework-upgrade scenario: a software team builds the "Ledger" billing API.
+#
+# A Researcher tracks the routing library, an Analyst owns the design, and two
+# Engineers implement it. After all work is done, Routely 3.0 removes the API
+# the route layer was built on. Plumbline reopens only the route implementation
+# and its contract tests; auth, storage and delivery work stays done.
+#
+# `expected` is the ground truth, written before the first run.
+
+name: routely-api-removal
+description: Routely 3.0 removes request.path_params after the Ledger route layer is done.
+source_dir: project-docs
+mission: |
+  The project is building the Ledger billing service (see brief.md). Library docs
+  and engineering notes live under docs/. Files are the source of truth; memory can be out of date.
+
+facts:
+  f_routing:  {text: "Routely 2.x exposes path parameters as request.path_params", source: docs/routely-api.md}
+  f_policy:   {text: "Ledger must run a supported major version of its routing framework", source: docs/framework-policy.md}
+  f_auth:     {text: "Ledger auth uses per-team API keys with a 50 rps rate limit", source: docs/auth.md}
+  f_storage:  {text: "Ledger uses PostgreSQL 16 with numbered migrations and monthly invoice partitions", source: docs/storage.md}
+  f_deploy:   {text: "Ledger ships as a signed Docker image built on every merge", source: docs/deploy.md}
+  f_quality:  {text: "Ledger releases require contract tests for auth, invoice and account endpoints", source: docs/quality.md}
+
+assumptions:
+  a_routing_api: {text: "The Ledger route layer can use request.path_params on Routely 2.x", supported_by: [f_routing]}
+  a_supported:   {text: "Ledger must stay on a supported routing framework", supported_by: [f_policy]}
+  a_auth:        {text: "Ledger authenticates with per-team API keys and rate limits", supported_by: [f_auth]}
+  a_storage:     {text: "Ledger stores invoices in partitioned PostgreSQL", supported_by: [f_storage]}
+  a_delivery:    {text: "Ledger is delivered as a signed image from CI", supported_by: [f_deploy]}
+  a_quality:     {text: "Ledger releases are gated by API contract tests", supported_by: [f_quality]}
+
+decisions:
+  d_rec:      {text: "Build the Ledger route layer on Routely 2.x path_params", rests_on: [a_routing_api, a_supported]}
+  d_auth:     {text: "Use API-key middleware with per-team rate limits", rests_on: [a_auth]}
+  d_storage:  {text: "Use versioned PostgreSQL migrations and monthly partitions", rests_on: [a_storage]}
+  d_delivery: {text: "Build and sign the image in CI and publish OpenAPI", rests_on: [a_delivery]}
+  d_quality:  {text: "Gate the release on contract tests", rests_on: [a_quality]}
+
+tasks:
+  t_router:    {text: "Implement account and invoice routes with request.path_params", implements: d_rec}
+  t_contract:  {text: "Write contract tests for the route parameter contract", implements: d_rec, depends_on: [t_router]}
+  t_auth:      {text: "Implement API-key middleware and team rate limits", implements: d_auth}
+  t_ratelimit: {text: "Add per-team rate limit metrics", implements: d_auth}
+  t_migrate:   {text: "Write versioned PostgreSQL migrations", implements: d_storage}
+  t_repo:      {text: "Add the invoice repository with monthly partitions", implements: d_storage}
+  t_docker:    {text: "Build and sign the Ledger Docker image", implements: d_delivery}
+  t_openapi:   {text: "Publish the OpenAPI spec from CI", implements: d_delivery}
+
+change:
+  description: Routely 3.0 removes request.path_params; handlers must use request.scope["path_params"].
+  copy: {from: errata/routely-api-v3.md, to: docs/routely-api.md}
+
+recheck:
+  f_routing:
+    holds: false
+    new_fact:
+      key: f_routing_v3
+      text: "Routely 3.0 removes request.path_params; use request.scope['path_params'] instead"
+      source: docs/routely-api.md
+    contradicts: [a_routing_api]
+
+replan:
+  d_rec_v2: {text: "Migrate the Ledger route layer to Routely 3.0 scope path parameters", rests_on: [a_supported], supersedes: d_rec}
+  retitle:
+    t_router: "Implement account and invoice routes with request.scope path parameters"
+    t_contract: "Update contract tests for the Routely 3.0 route parameter contract"
+
+expected:
+  stale_after_check: [f_routing, a_routing_api]
+  at_risk_after_check: [d_rec, t_router, t_contract]
+  reopened_after_check: []
+  riskiest_first: a_routing_api
+  contradicted: [f_routing, a_routing_api]
+  invalidated: [d_rec]
+  reopened: [t_router, t_contract]
+  untouched: [t_auth, t_ratelimit, t_migrate, t_repo, t_docker, t_openapi]
+  re_checks: 1
+  superseded: [d_rec]
+
+deliverables:
+  t_router: "routes.py: /accounts/{account_id}, /invoices/{invoice_id}; request.path_params converted to int"
+  t_contract: "contract tests: account and invoice routes assert request.path_params conversion and 404 behavior"
+  t_auth: "auth.py: API-key middleware, SHA-256 key fingerprints, 50 rps per-team limiter"
+  t_ratelimit: "metrics: per-team request counters and 429 responses exported to Prometheus"
+  t_migrate: "migrations/001_init.sql: accounts, invoices partitioned by month, rollback script included"
+  t_repo: "repository.py: invoice queries scoped by account_id, monthly partition pruning"
+  t_docker: "Dockerfile: distroless Python 3.12, signed image ledger:main, SBOM attached"
+  t_openapi: "CI publishes openapi.json from the merged image to the internal docs portal"
+redo_deliverables:
+  t_router: "routes.py: /accounts/{account_id}, /invoices/{invoice_id}; request.scope['path_params'] conversion"
+  t_contract: "contract tests: Routely 3.0 scope parameters; 404 and malformed-id cases still covered"

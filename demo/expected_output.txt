@@ -1,0 +1,24 @@
+(no recording license-change.jsonl yet: running the scripted agents instead)
+1. Researcher reads the brief and source documents and records facts with their sources
+   10 facts, 8 assumptions
+2. Analyst evaluates the evidence, makes a recommendation and splits the work into tasks
+   6 decisions, 8 tasks
+3. Agents work via next_step. riskiest() ranks a_dbx_oss first (exposure 4); it is re-checked first.
+   all assumptions re-confirmed, 8/8 tasks done
+4. The world changes: DBX publishes release 5.0 under a source-available license.
+5. plumbline check: stale f_dbx_license, a_dbx_oss; at risk d_eval_dbx, d_rec, t_dbx_deploy, t_dbx_schema. Nothing reopened yet.
+6. researcher re-checks f_dbx_license and finds: "DBX 5.0 is source-available, not OSI open source"
+7. a_dbx_oss contradicted -> invalid: d_eval_dbx, d_rec; reopened: t_dbx_deploy, t_dbx_schema
+8. Analyst re-plans: d_rec_v2 "Recommend Graphly for Atlas" supersedes d_rec
+   worker-1 redoes t_dbx_deploy: Write the Graphly operator values for Atlas
+   worker-2 redoes t_dbx_schema: Write the Graphly schema migration for parts and suppliers
+9. why(t_dbx_deploy) at the moment it reopened: t_dbx_deploy -> d_rec -> d_eval_dbx -> a_dbx_oss -> f_dbx_license -> docs/dbx/LICENSE.md
+
+Result vs ground truth (scenario.yaml):
+  contradicted         2   ok
+  decisions invalid    2   ok
+  tasks reopened       2   ok
+  tasks untouched      6   ok
+  re-checks            1   ok
+
+All expectations met.

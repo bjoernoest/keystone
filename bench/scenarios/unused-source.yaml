@@ -1,0 +1,18 @@
+base: ../../demo/scenario.yaml
+name: unused-source
+description: A document nothing was derived from changes.
+change:
+  description: Colstore raises its support price (no memory was built on that file).
+  copy: {from: changes/colstore-pricing-v2.md, to: docs/colstore/pricing.md}
+recheck: {}
+replan: {}
+truly_affected: []
+expected:
+  stale_after_check: []
+  at_risk_after_check: []
+  contradicted: []
+  invalidated: []
+  reopened: []
+  untouched: [t_dbx_deploy, t_dbx_schema, t_k8s_ns, t_backup, t_gql_schema, t_api_auth, t_graphly_notes, t_colstore_notes]
+  re_checks: 0
+  superseded: []

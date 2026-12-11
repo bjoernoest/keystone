@@ -1,0 +1,26 @@
+base: ../../demo/scenario.yaml
+name: price-change
+description: DBX raises its support price above the 2,000 EUR budget.
+change:
+  description: DBX support now costs 2,600 EUR per month.
+  copy: {from: changes/dbx-pricing-v2.md, to: docs/dbx/pricing.md}
+recheck:
+  f_dbx_pricing:
+    holds: false
+    new_fact: {key: f_dbx_pricing_v2, text: "DBX support now costs 2,600 EUR per month", source: docs/dbx/pricing.md}
+    contradicts: [a_dbx_budget]
+replan:
+  d_rec_v2: {text: "Recommend Graphly for Atlas", rests_on: [d_eval_graphly], supersedes: d_rec}
+  retitle:
+    t_dbx_deploy: "Write the Graphly operator values for Atlas"
+    t_dbx_schema: "Write the Graphly schema migration for parts and suppliers"
+truly_affected: [t_dbx_deploy, t_dbx_schema]      # hand-labelled: work that assumed DBX
+expected:
+  stale_after_check: [f_dbx_pricing, a_dbx_budget]
+  at_risk_after_check: [d_eval_dbx, d_rec, t_dbx_deploy, t_dbx_schema]
+  contradicted: [f_dbx_pricing, a_dbx_budget]
+  invalidated: [d_eval_dbx, d_rec]
+  reopened: [t_dbx_deploy, t_dbx_schema]
+  untouched: [t_k8s_ns, t_backup, t_gql_schema, t_api_auth, t_graphly_notes, t_colstore_notes]
+  re_checks: 1
+  superseded: [d_rec]

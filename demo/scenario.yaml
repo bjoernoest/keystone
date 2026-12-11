@@ -1,0 +1,94 @@
+# The license-change scenario: three agents choose a database for "Atlas" (brief.md).
+# One vendor quietly changes its license; only the work that depended on it is redone.
+#
+# Keys (f_*, a_*, d_*, t_*) are symbolic; the runner maps them to store ids.
+# Source paths are relative to the demo working directory, where brief.md and
+# vendor-docs/ are copied (vendor-docs/ becomes docs/).
+#
+# The `expected` block is the ground truth. It was written BEFORE the first run
+# and must not be edited to match a result.
+
+name: license-change
+description: DBX moves from Apache-2.0 to a source-available license after the team chose it.
+
+facts:                               # Researcher: read the docs, record facts with sources
+  f_brief_selfhost:   {text: "Atlas must be self-hosted in our Kubernetes cluster", source: brief.md}
+  f_brief_license:    {text: "Legal only approves OSI-approved open-source licenses", source: brief.md}
+  f_brief_graphql:    {text: "Atlas data is exposed to other teams through a GraphQL API", source: brief.md}
+  f_brief_budget:     {text: "Licenses and support may cost at most 2,000 EUR per month", source: brief.md}
+  f_dbx_license:      {text: "DBX Community Edition is licensed under Apache-2.0", source: docs/dbx/LICENSE.md}
+  f_dbx_features:     {text: "DBX supports variable-length graph traversals up to 64 hops", source: docs/dbx/features.md}
+  f_dbx_pricing:      {text: "DBX support costs 1,200 EUR per month", source: docs/dbx/pricing.md}
+  f_graphly_license:  {text: "Graphly is licensed under MIT", source: docs/graphly/LICENSE.md}
+  f_graphly_features: {text: "Graphly optimises path queries up to 10 hops and ships a GraphQL endpoint", source: docs/graphly/features.md}
+  f_colstore_features: {text: "Colstore has no graph model and no traversal queries", source: docs/colstore/features.md}
+
+assumptions:                         # Researcher: turn facts into assumptions (order = creation order)
+  a_dbx_oss:          {text: "DBX stays open source", supported_by: [f_dbx_license, f_brief_license]}
+  a_dbx_graph:        {text: "DBX handles our 6-hop supplier queries", supported_by: [f_dbx_features]}
+  a_dbx_budget:       {text: "DBX support fits the 2,000 EUR monthly budget", supported_by: [f_dbx_pricing, f_brief_budget]}
+  a_selfhost:         {text: "We run the database ourselves on Kubernetes", supported_by: [f_brief_selfhost]}
+  a_graphql:          {text: "Other teams consume Atlas through GraphQL", supported_by: [f_brief_graphql]}
+  a_graphly_oss:      {text: "Graphly stays open source", supported_by: [f_graphly_license, f_brief_license]}
+  a_graphly_graph:    {text: "Graphly handles our 6-hop supplier queries", supported_by: [f_graphly_features]}
+  a_colstore_nograph: {text: "Colstore cannot answer graph queries", supported_by: [f_colstore_features]}
+
+decisions:                           # Analyst: evaluate vendors and recommend one
+  d_eval_dbx:         {text: "DBX passes the license and budget review", rests_on: [a_dbx_oss, a_dbx_budget]}
+  d_rec:              {text: "Recommend DBX for Atlas", rests_on: [d_eval_dbx, a_dbx_graph]}
+  d_infra:            {text: "Run the database as a StatefulSet in the atlas namespace", rests_on: [a_selfhost]}
+  d_api:              {text: "Serve Atlas through a GraphQL gateway", rests_on: [a_graphql]}
+  d_eval_graphly:     {text: "Graphly is the fallback candidate", rests_on: [a_graphly_oss, a_graphly_graph]}
+  d_eval_colstore:    {text: "Reject Colstore", rests_on: [a_colstore_nograph]}
+
+tasks:                               # Analyst: split the follow-up into 8 tasks
+  t_dbx_deploy:       {text: "Write the DBX Helm values for Atlas", implements: d_rec}
+  t_dbx_schema:       {text: "Write the DBX schema migration for parts and suppliers", implements: d_rec, depends_on: [t_dbx_deploy]}
+  t_k8s_ns:           {text: "Create the atlas namespace and storage class", implements: d_infra}
+  t_backup:           {text: "Set up nightly backups to S3", implements: d_infra, depends_on: [t_k8s_ns]}
+  t_gql_schema:       {text: "Draft the GraphQL schema for parts and assemblies", implements: d_api}
+  t_api_auth:         {text: "Configure API gateway authentication", implements: d_api, depends_on: [t_gql_schema]}
+  t_graphly_notes:    {text: "Write Graphly fallback notes", implements: d_eval_graphly}
+  t_colstore_notes:   {text: "Record why Colstore was rejected", implements: d_eval_colstore}
+
+change:                              # what happens in the world after all tasks are done
+  description: DBX publishes release 5.0 under a source-available license.
+  copy: {from: vendor-docs-v2/dbx/LICENSE.md, to: docs/dbx/LICENSE.md}
+
+recheck:                             # what a careful agent concludes when it re-reads the sources
+  f_dbx_license:                     # the fact whose source changed is re-checked first (root cause)
+    holds: false
+    new_fact: {key: f_dbx_license_v2, text: "DBX 5.0 is source-available, not OSI open source", source: docs/dbx/LICENSE.md}
+    contradicts: [a_dbx_oss]         # assumptions the new fact disproves
+  # anything not listed is re-confirmed
+
+replan:                              # Analyst: react to invalid decisions
+  d_rec_v2: {text: "Recommend Graphly for Atlas", rests_on: [d_eval_graphly], supersedes: d_rec}
+  retitle:
+    t_dbx_deploy: "Write the Graphly operator values for Atlas"
+    t_dbx_schema: "Write the Graphly schema migration for parts and suppliers"
+
+expected:                            # ground truth, fixed before the first run
+  stale_after_check: [f_dbx_license, a_dbx_oss]
+  at_risk_after_check: [d_eval_dbx, d_rec, t_dbx_deploy, t_dbx_schema]
+  reopened_after_check: []           # stale never reopens work
+  riskiest_first: a_dbx_oss
+  contradicted: [f_dbx_license, a_dbx_oss]
+  invalidated: [d_eval_dbx, d_rec]
+  reopened: [t_dbx_deploy, t_dbx_schema]
+  untouched: [t_k8s_ns, t_backup, t_gql_schema, t_api_auth, t_graphly_notes, t_colstore_notes]
+  re_checks: 1
+  superseded: [d_rec]
+
+deliverables:                        # what the offline mock model hands in for each task (demo only)
+  t_dbx_deploy: "values.yaml: dbx.image 4.2, replicas 3, storageClass atlas-ssd, 200Gi per node, auth from secret dbx-admin"
+  t_dbx_schema: "001_init.cypher: (:Part {sku}), (:Supplier {id}), (:Assembly {id}); USES and SUPPLIED_BY edges; unique constraints on sku and id"
+  t_k8s_ns: "Namespace atlas with ResourceQuota (8 CPU, 32Gi) and StorageClass atlas-ssd (pd-ssd, Retain)"
+  t_backup: "CronJob atlas-backup at 02:00 UTC: online backup to s3://atlas-backups, 14-day retention, restore runbook in docs/"
+  t_gql_schema: "schema.graphql: Part, Supplier, Assembly types; query affectedAssemblies(supplierId, maxHops = 6)"
+  t_api_auth: "Gateway auth: OIDC via the company IdP, scopes atlas.read / atlas.write, per-team rate limit 50 rps"
+  t_graphly_notes: "Graphly fallback: MIT, 1,800 EUR/month support, operator-based install, GraphQL endpoint built in"
+  t_colstore_notes: "Colstore rejected: columnar only, no traversals, cannot answer 6-hop supplier queries"
+redo_deliverables:                   # after the re-plan to Graphly
+  t_dbx_deploy: "graphly-values.yaml: operator 3.1, 3 members, storageClass atlas-ssd, 200Gi, TLS on, auth from secret graphly-admin"
+  t_dbx_schema: "001_init.gql: Part, Supplier, Assembly node types; USES, SUPPLIED_BY edge types; keys on sku and id"

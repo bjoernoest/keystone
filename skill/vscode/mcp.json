@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "plumbline": {
+      "type": "stdio",
+      "command": "plumbline",
+      "args": ["--store", "${workspaceFolder}/.plumbline/memory.rl", "serve-mcp"]
+    }
+  }
+}

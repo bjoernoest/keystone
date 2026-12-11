@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keystone dashboard</title>
+<style>
+:root{--bg:#0e1116;--panel:#161b22;--raised:#1c2230;--line:#2a3140;--text:#e6e9ef;--dim:#8b94a7;
+  --gold:#e3b341;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--blue:#58a6ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header{display:flex;align-items:center;gap:22px;padding:14px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{margin:0;font-size:20px;letter-spacing:.05em;color:var(--gold)}
+header i{color:var(--dim);font-size:12px}
+.phases{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.phases button{background:var(--panel);color:var(--dim);border:1px solid var(--line);border-radius:8px;
+  padding:7px 12px;cursor:pointer;font:inherit;text-align:left}
+.phases button small{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+.phases button.on{color:var(--text);border-color:var(--gold);background:var(--raised)}
+.blurb{padding:10px 22px;color:var(--dim);border-bottom:1px solid var(--line)}
+.gates{display:flex;gap:16px;padding:12px 22px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.route{font-weight:700;letter-spacing:.06em;font-size:20px}
+.ACT{color:var(--ok)}.VERIFY{color:var(--warn)}.REPLAN,.STOP{color:var(--bad)}
+.strike{text-decoration:line-through;opacity:.6}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:14px 22px}
+@media(max-width:1100px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.panel h2{margin:0 0 2px;font-size:14px;letter-spacing:.04em}
+.panel h2 b{color:var(--gold)}
+.panel .q{color:var(--dim);font-size:12px;margin-bottom:8px}
+svg{width:100%;display:block}
+.node rect{fill:var(--raised);stroke:var(--line);stroke-width:1.2;rx:6}
+.node text{fill:var(--text);font-size:10px;pointer-events:none}
+.node{cursor:pointer}
+.node.valid rect{stroke:var(--ok)}
+.node.stale rect,.node.at_risk rect{stroke:var(--warn);fill:#2a2412}
+.node.contradicted rect,.node.invalid rect,.node.refuted rect{stroke:var(--bad);fill:#2d1717}
+.node.open rect,.node.unverified rect,.node.untested rect,.node.pending rect{stroke:var(--blue)}
+.node.dim{opacity:.25}
+.node.hl rect{stroke:var(--gold);stroke-width:2.4}
+.edge{stroke:#3a4256;fill:none;stroke-width:1.2}
+.edge.hl{stroke:var(--gold);stroke-width:2}
+.edge.dim{opacity:.15}
+.col{fill:var(--dim);font-size:9px;text-transform:uppercase;letter-spacing:.1em}
+.belief{border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:8px;cursor:pointer;background:var(--raised)}
+.belief.hl{border-color:var(--gold)}
+.belief.dim{opacity:.4}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.tag{font-size:10px;padding:1px 7px;border-radius:99px;border:1px solid;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+.echo,.eroded{color:var(--warn);border-color:var(--warn)}.thin{color:var(--blue);border-color:var(--blue)}
+.unsupported,.fail{color:var(--bad);border-color:var(--bad)}.pass,.solid{color:var(--ok);border-color:var(--ok)}
+.pips{display:flex;gap:3px;margin-top:4px;align-items:center;font-size:11px;color:var(--dim)}
+.pip{width:18px;height:8px;border-radius:2px;background:var(--blue)}
+.pip.i{background:var(--gold)}
+.pip.gone{background:transparent;border:1px dashed #4a5266}
+.sub{color:var(--dim);font-size:11px}
+code{font:11.5px ui-monospace,Menlo,monospace;background:#0b0e13;padding:1px 5px;border-radius:4px}
+.blast{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.checks .belief{cursor:default}
+.controls{display:flex;gap:8px;align-items:center;padding:10px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.controls button,.mini{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit}
+.controls button.primary{background:var(--gold);color:#111;border-color:var(--gold);font-weight:600}
+.controls button:hover,.mini:hover{border-color:var(--gold)}
+.mini{padding:2px 8px;font-size:11px;margin-left:4px}
+.live{color:var(--ok);font-weight:700;letter-spacing:.08em;font-size:12px}
+.live i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:4px;animation:p 1.4s infinite}
+@keyframes p{50%{opacity:.25}}
+.feed{margin:0 22px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.feed h2{margin:0 0 6px;font-size:14px}
+#feed{max-height:210px;overflow:auto;font:12px/1.7 ui-monospace,Menlo,monospace}
+#feed div{display:flex;gap:10px}#feed .t{color:var(--dim)}
+#feed .k{min-width:72px;text-transform:uppercase;font-size:10px;letter-spacing:.06em;padding-top:2px}
+.k.agent{color:var(--blue)}.k.keystone{color:var(--gold)}.k.plumbline{color:var(--warn)}.k.foreman{color:var(--ok)}.k.human{color:#c792ea}.k.error{color:var(--bad)}
+.legend{padding:0 22px 18px;color:var(--dim);font-size:12px}
+.legend a{color:var(--blue)}
+</style>
+</head>
+<body>
+<header>
+  <h1>KEYSTONE</h1><i>Don't build on a keystone you haven't inspected.</i>
+  <div class="phases" id="phases"></div>
+</header>
+<div class="blurb" id="blurb"></div>
+<div class="controls" id="controls" style="display:none">
+  <span class="live"><i></i> LIVE</span>
+  <button class="primary" onclick="act({action:'run_agent'})">▶ Run the agent</button>
+  <button onclick="act({action:'upgrade'})">Only swap the files</button>
+  <button onclick="act({action:'reset'})">Reset</button>
+  <span class="sub" id="busy"></span>
+</div>
+<div class="gates" id="gates"></div>
+<div class="grid">
+  <div class="panel"><h2><b>Plumbline</b> · has the ground moved?</h2>
+    <div class="q">Memory graph: sources → facts → beliefs → decision → task</div><svg id="pl"></svg></div>
+  <div class="panel"><h2><b>Keystone</b> · is the evidence independent?</h2>
+    <div class="q">Citations vs independent lines of support</div><div id="ks"></div>
+    <div class="blast"><div class="sub">Blast radius of <code>pkg:langgraph</code> in the app</div><svg id="br"></svg></div></div>
+  <div class="panel"><h2><b>Foreman</b> · should we proceed?</h2>
+    <div class="q">Plan: checks → beliefs → actions → goal</div><svg id="fm"></svg><div id="ck" class="checks"></div></div>
+</div>
+<div class="feed" id="feed-wrap" style="display:none"><h2>Event feed</h2><div id="feed"></div></div>
+<div class="legend">Click a belief in any panel to follow it through all three. Border colour = status
+(green valid, amber stale, red refuted, blue open). Keys: <code>←</code> <code>→</code> switch phase.
+Standalone views: <a href="../keystone-project/examples/keystone-viewer.html">Keystone viewer</a>,
+<a href="plumbline-demo.html">Plumbline viewer</a>.</div>
+
+<script>
+let D={"meta": {"decision": "d-16", "task": "t-17", "beliefs": {"react": "a-13", "cfg": "a-14", "py": "a-15"}}, "blast": {"paths": {"ep:main:app.cli": {"nodes": ["pkg:langgraph", "fn:app.agent.build_agent", "fn:app.cli.main", "ep:main:app.cli"], "confidence": 1.0, "observed": false}, "test:test_agent.test_agent_builds": {"nodes": ["pkg:langgraph", "fn:app.agent.build_agent", "test:test_agent.test_agent_builds"], "confidence": 1.0, "observed": false}, "test:test_workflow.test_workflow_builds": {"nodes": ["pkg:langgraph", "fn:app.agent.build_workflow", "test:test_workflow.test_workflow_builds"], "confidence": 1.0, "observed": false}}, "reachable": ["ep:main:app.cli", "fn:app.agent.build_agent", "fn:app.agent.build_workflow", "fn:app.cli.main", "mod:app.cli", "test:test_agent.test_agent_builds", "test:test_workflow.test_workflow_builds"], "may_targets": ["ep:main:app.cli", "test:test_agent.test_agent_builds", "test:test_workflow.test_workflow_builds"]}, "phases": [{"title": "Before the upgrade", "blurb": "Beliefs about LangGraph 0.6, each tied to a real file or docs page.", "plumbline": {"nodes": [{"id": "a-13", "label": "Assumption", "status": "unverified", "text": "create_react_agent is the supported way to build our agent", "kind": null}, {"id": "a-14", "label": "Assumption", "status": "unverified", "text": "config_schema is how we pass runtime config", "kind": null}, {"id": "a-15", "label": "Assumption", "status": "unverified", "text": "Our Python 3.9 CI keeps working", "kind": null}, {"id": "d-16", "label": "Decision", "status": "valid", "text": "Upgrade to LangGraph 1.0 with minimal code changes", "kind": null}, {"id": "f-1", "label": "Fact", "status": "valid", "text": "chat_agent_executor.py defines create_react_agent", "kind": null}, {"id": "f-11", "label": "Fact", "status": "valid", "text": "langgraph 0.6 supports Python 3.9", "kind": null}, {"id": "f-3", "label": "Fact", "status": "valid", "text": "Docs page 1 builds agents with create_react_agent", "kind": null}, {"id": "f-5", "label": "Fact", "status": "valid", "text": "Docs page 2 builds agents with create_react_agent", "kind": null}, {"id": "f-7", "label": "Fact", "status": "valid", "text": "StateGraph accepts config_schema", "kind": null}, {"id": "f-9", "label": "Fact", "status": "valid", "text": "Docs: runtime config via config_schema", "kind": null}, {"id": "src-10", "label": "Source", "status": "valid", "text": "https://langchain-ai.github.io/langgraph/concepts/low_level/", "kind": "url"}, {"id": "src-12", "label": "Source", "status": "valid", "text": "site/langgraph-0.6.11.dist-info/METADATA", "kind": "file"}, {"id": "src-2", "label": "Source", "status": "valid", "text": "site/langgraph/prebuilt/chat_agent_executor.py", "kind": "file"}, {"id": "src-4", "label": "Source", "status": "valid", "text": "https://langchain-ai.github.io/langgraph/how-tos/create-react-agent/", "kind": "url"}, {"id": "src-6", "label": "Source", "status": "valid", "text": "https://langchain-ai.github.io/langgraph/agents/agents/", "kind": "url"}, {"id": "src-8", "label": "Source", "status": "valid", "text": "site/langgraph/graph/state.py", "kind": "file"}, {"id": "t-17", "label": "Task", "status": "open", "text": "Ship the upgrade", "kind": null}], "edges": [{"src": "a-13", "dst": "f-1", "type": "SUPPORTED_BY"}, {"src": "a-13", "dst": "f-3", "type": "SUPPORTED_BY"}, {"src": "a-13", "dst": "f-5", "type": "SUPPORTED_BY"}, {"src": "a-14", "dst": "f-7", "type": "SUPPORTED_BY"}, {"src": "a-14", "dst": "f-9", "type": "SUPPORTED_BY"}, {"src": "a-15", "dst": "f-11", "type": "SUPPORTED_BY"}, {"src": "d-16", "dst": "a-13", "type": "RESTS_ON"}, {"src": "d-16", "dst": "a-14", "type": "RESTS_ON"}, {"src": "d-16", "dst": "a-15", "type": "RESTS_ON"}, {"src": "f-1", "dst": "src-2", "type": "FROM"}, {"src": "f-11", "dst": "src-12", "type": "FROM"}, {"src": "f-3", "dst": "src-4", "type": "FROM"}, {"src": "f-5", "dst": "src-6", "type": "FROM"}, {"src": "f-7", "dst": "src-8", "type": "FROM"}, {"src": "f-9", "dst": "src-10", "type": "FROM"}, {"src": "t-17", "dst": "d-16", "type": "IMPLEMENTS"}]}, "keystone": [{"node": "a-13", "kind": "Assumption", "text": "create_react_agent is the supported way to build our agent", "severity": "echo", "independent_lines": 2, "independent_lines_declared": 2, "citations": 3, "roots": ["origin:langchain-ai.github.io", "src-2"], "exposure": 2, "message": "[keystone] a-13 3 citations but only 2 independent line(s). Sources: origin:langchain-ai.github.io, src-2. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."}, {"node": "a-14", "kind": "Assumption", "text": "config_schema is how we pass runtime config", "severity": "thin", "independent_lines": 2, "independent_lines_declared": 2, "citations": 2, "roots": ["origin:langchain-ai.github.io", "src-8"], "exposure": 2, "message": "[keystone] a-14 rests on only 2 independent line(s) of evidence. Sources: origin:langchain-ai.github.io, src-8. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."}, {"node": "a-15", "kind": "Assumption", "text": "Our Python 3.9 CI keeps working", "severity": "thin", "independent_lines": 1, "independent_lines_declared": 1, "citations": 1, "roots": ["src-12"], "exposure": 2, "message": "[keystone] a-15 rests on only 1 independent line(s) of evidence. Sources: src-12. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."}, {"node": "d-16", "kind": "Decision", "text": "Upgrade to LangGraph 1.0 with minimal code changes", "severity": "thin", "independent_lines": 3, "independent_lines_declared": 3, "citations": 3, "roots": ["origin:langchain-ai.github.io", "src-12", "src-2", "src-8"], "exposure": 1, "message": "[keystone] d-16 rests on only 3 independent line(s) of evidence. Sources: origin:langchain-ai.github.io, src-12, src-2, src-8. 1 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."}], "foreman": {"nodes": [{"id": "goal", "kind": "Goal", "text": "Upgrade the app from LangGraph 0.6 to 1.0", "status": null, "memory_ref": null, "uncertainty": null}, {"id": "a:react", "kind": "Assumption", "text": "create_react_agent is supported", "status": "valid", "memory_ref": "a-13", "uncertainty": 0.4}, {"id": "a:cfg", "kind": "Assumption", "text": "config_schema works", "status": "valid", "memory_ref": "a-14", "uncertainty": 0.4}, {"id": "a:py", "kind": "Assumption", "text": "Python 3.9 CI keeps working", "status": "untested", "memory_ref": "a-15", "uncertainty": 0.6}, {"id": "c:react", "kind": "Check", "text": "create_react_agent builds without deprecation", "status": null, "memory_ref": null, "uncertainty": null}, {"id": "c:cfg", "kind": "Check", "text": "StateGraph(config_schema=...) still constructs", "status": null, "memory_ref": null, "uncertainty": null}, {"id": "c:py", "kind": "Check", "text": "Python 3.9 is still supported", "status": null, "memory_ref": null, "uncertainty": null}, {"id": "a:agent", "kind": "Action", "text": "Port the agent builder", "status": "pending", "memory_ref": null, "uncertainty": null}, {"id": "a:config", "kind": "Action", "text": "Port the runtime config", "status": "pending", "memory_ref": null, "uncertainty": null}, {"id": "a:ci", "kind": "Action", "text": "Move CI to Python 3.10+", "status": "pending", "memory_ref": null, "uncertainty": null}], "edges": [{"src": "a:react", "dst": "c:react", "rel": "VALIDATED_BY"}, {"src": "a:cfg", "dst": "c:cfg", "rel": "VALIDATED_BY"}, {"src": "a:py", "dst": "c:py", "rel": "VALIDATED_BY"}, {"src": "a:agent", "dst": "goal", "rel": "IMPLEMENTS"}, {"src": "a:agent", "dst": "a:react", "rel": "REQUIRES"}, {"src": "a:config", "dst": "goal", "rel": "IMPLEMENTS"}, {"src": "a:config", "dst": "a:cfg", "rel": "REQUIRES"}, {"src": "a:ci", "dst": "goal", "rel": "IMPLEMENTS"}, {"src": "a:ci", "dst": "a:py", "rel": "REQUIRES"}], "gate": {"route": "verify", "reason": "verify a:py before acting", "check": "c:py", "assumption": "a:py", "blocked": []}}, "gate_without_keystone": "act"}, {"title": "The 1.0 files land", "blurb": "Plumbline re-hashed every source: 3 changed, 6 memories stale. Keystone re-scores what is left.", "plumbline": {"nodes": [{"id": "a-13", "label": "Assumption", "status": "stale", "text": "create_react_agent is the supported way to build our agent", "kind": null}, {"id": "a-14", "label": "Assumption", "status": "stale", "text": "config_schema is how we pass runtime config", "kind": null}, {"id": "a-15", "label": "Assumption", "status": "stale", "text": "Our Python 3.9 CI keeps working", "kind": null}, {"id": "d-16", "label": "Decision", "status": "at_risk", "text": "Upgrade to LangGraph 1.0 with minimal code changes", "kind": null}, {"id": "f-1", "label": "Fact", "status": "stale", "text": "chat_agent_executor.py defines create_react_agent", "kind": null}, {"id": "f-11", "label": "Fact", "status": "stale", "text": "langgraph 0.6 supports Python 3.9", "kind": null}, {"id": "f-3", "label": "Fact", "status": "valid", "text": "Docs page 1 builds agents with create_react_agent", "kind": null}, {"id": "f-5", "label": "Fact", "status": "valid", "text": "Docs page 2 builds agents with create_react_agent", "kind": null}, {"id": "f-7", "label": "Fact", "status": "stale", "text": "StateGraph accepts config_schema", "kind": null}, {"id": "f-9", "label": "Fact", "status": "valid", "text": "Docs: runtime config via config_schema", "kind": null}, {"id": "src-10", "label": "Source", "status": "valid", "text": "https://langchain-ai.github.io/langgraph/concepts/low_level/", "kind": "url"}, {"id": "src-12", "label": "Source", "status": "valid", "text": "site/langgraph-0.6.11.dist-info/METADATA", "kind": "file"}, {"id": "src-2", "label": "Source", "status": "valid", "text": "site/langgraph/prebuilt/chat_agent_executor.py", "kind": "file"}, {"id": "src-4", "label": "Source", "status": "valid", "text": "https://langchain-ai.github.io/langgraph/how-tos/create-react-agent/", "kind": "url"}, {"id": "src-6", "label": "Source", "status": "valid", "text": "https://langchain-ai.github.io/langgraph/agents/agents/", "kind": "url"}, {"id": "src-8", "label": "Source", "status": "valid", "text": "site/langgraph/graph/state.py", "kind": "file"}, {"id": "t-17", "label": "Task", "status": "open", "text": "Ship the upgrade", "kind": null}], "edges": [{"src": "a-13", "dst": "f-1", "type": "SUPPORTED_BY"}, {"src": "a-13", "dst": "f-3", "type": "SUPPORTED_BY"}, {"src": "a-13", "dst": "f-5", "type": "SUPPORTED_BY"}, {"src": "a-14", "dst": "f-7", "type": "SUPPORTED_BY"}, {"src": "a-14", "dst": "f-9", "type": "SUPPORTED_BY"}, {"src": "a-15", "dst": "f-11", "type": "SUPPORTED_BY"}, {"src": "d-16", "dst": "a-13", "type": "RESTS_ON"}, {"src": "d-16", "dst": "a-14", "type": "RESTS_ON"}, {"src": "d-16", "dst": "a-15", "type": "RESTS_ON"}, {"src": "f-1", "dst": "src-2", "type": "FROM"}, {"src": "f-11", "dst": "src-12", "type": "FROM"}, {"src": "f-3", "dst": "src-4", "type": "FROM"}, {"src": "f-5", "dst": "src-6", "type": "FROM"}, {"src": "f-7", "dst": "src-8", "type": "FROM"}, {"src": "f-9", "dst": "src-10", "type": "FROM"}, {"src": "t-17", "dst": "d-16", "type": "IMPLEMENTS"}]}, "keystone": [{"node": "a-15", "kind": "Assumption", "text": "Our Python 3.9 CI keeps working", "severity": "unsupported", "independent_lines": 0, "independent_lines_declared": 1, "citations": 0, "roots": [], "exposure": 2, "message": "[keystone] a-15 has no surviving evidence. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."}, {"node": "d-16", "kind": "Decision", "text": "Upgrade to LangGraph 1.0 with minimal code changes", "severity": "unsupported", "independent_lines": 0, "independent_lines_declared": 3, "citations": 0, "roots": [], "exposure": 1, "message": "[keystone] d-16 has no surviving evidence. 1 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."}, {"node": "a-13", "kind": "Assumption", "text": "create_react_agent is the supported way to build our agent", "severity": "eroded", "independent_lines": 1, "independent_lines_declared": 2, "citations": 2, "roots": ["origin:langchain-ai.github.io"], "exposure": 2, "message": "[keystone] a-13 lost evidence: 2 independent line(s) declared, 1 left. Sources: origin:langchain-ai.github.io. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."}, {"node": "a-14", "kind": "Assumption", "text": "config_schema is how we pass runtime config", "severity": "eroded", "independent_lines": 1, "independent_lines_declared": 2, "citations": 1, "roots": ["origin:langchain-ai.github.io"], "exposure": 2, "message": "[keystone] a-14 lost evidence: 2 independent line(s) declared, 1 left. Sources: origin:langchain-ai.github.io. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."}], "foreman": {"nodes": [{"id": "goal", "kind": "Goal", "text": "Upgrade the app from LangGraph 0.6 to 1.0", "status": null, "memory_ref": null, "uncertainty": null}, {"id": "a:react", "kind": "Assumption", "text": "create_react_agent is supported", "status": "untested", "memory_ref": "a-13", "uncertainty": 0.85}, {"id": "a:cfg", "kind": "Assumption", "text": "config_schema works", "status": "untested", "memory_ref": "a-14", "uncertainty": 0.85}, {"id": "a:py", "kind": "Assumption", "text": "Python 3.9 CI keeps working", "status": "untested", "memory_ref": "a-15", "uncertainty": 0.95}, {"id": "c:react", "kind": "Check", "text": "create_react_agent builds without deprecation", "status": null, "memory_ref": null, "uncertainty": null}, {"id": "c:cfg", "kind": "Check", "text": "StateGraph(config_schema=...) still constructs", "status": null, "memory_ref": null, "uncertainty": null}, {"id": "c:py", "kind": "Check", "text": "Python 3.9 is still supported", "status": null, "memory_ref": null, "uncertainty": null}, {"id": "a:agent", "kind": "Action", "text": "Port the agent builder", "status": "pending", "memory_ref": null, "uncertainty": null}, {"id": "a:config", "kind": "Action", "text": "Port the runtime config", "status": "pending", "memory_ref": null, "uncertainty": null}, {"id": "a:ci", "kind": "Action", "text": "Move CI to Python 3.10+", "status": "pending", "memory_ref": null, "uncertainty": null}], "edges": [{"src": "a:react", "dst": "c:react", "rel": "VALIDATED_BY"}, {"src": "a:cfg", "dst": "c:cfg", "rel": "VALIDATED_BY"}, {"src": "a:py", "dst": "c:py", "rel": "VALIDATED_BY"}, {"src": "a:agent", "dst": "goal", "rel": "IMPLEMENTS"}, {"src": "a:agent", "dst": "a:react", "rel": "REQUIRES"}, {"src": "a:config", "dst": "goal", "rel": "IMPLEMENTS"}, {"src": "a:config", "dst": "a:cfg", "rel": "REQUIRES"}, {"src": "a:ci", "dst": "goal", "rel": "IMPLEMENTS"}, {"src": "a:ci", "dst": "a:py", "rel": "REQUIRES"}], "gate": {"route": "verify", "reason": "verify a:react before acting", "check": "c:react", "assumption": "a:react", "blocked": []}}, "gate_without_keystone": "act"}, {"title": "Foreman runs real checks", "blurb": "Each check runs Python against the 1.0 files. Results are written back to Plumbline.", "plumbline": {"nodes": [{"id": "a-13", "label": "Assumption", "status": "contradicted", "text": "create_react_agent is the supported way to build our agent", "kind": null}, {"id": "a-14", "label": "Assumption", "status": "valid", "text": "config_schema is how we pass runtime config", "kind": null}, {"id": "a-15", "label": "Assumption", "status": "contradicted", "text": "Our Python 3.9 CI keeps working", "kind": null}, {"id": "d-16", "label": "Decision", "status": "invalid", "text": "Upgrade to LangGraph 1.0 with minimal code changes", "kind": null}, {"id": "f-1", "label": "Fact", "status": "stale", "text": "chat_agent_executor.py defines create_react_agent", "kind": null}, {"id": "f-11", "label": "Fact", "status": "stale", "text": "langgraph 0.6 supports Python 3.9", "kind": null}, {"id": "f-3", "label": "Fact", "status": "valid", "text": "Docs page 1 builds agents with create_react_agent", "kind": null}, {"id": "f-5", "label": "Fact", "status": "valid", "text": "Docs page 2 builds agents with create_react_agent", "kind": null}, {"id": "f-7", "label": "Fact", "status": "stale", "text": "StateGraph accepts config_schema", "kind": null}, {"id": "f-9", "label": "Fact", "status": "valid", "text": "Docs: runtime config via config_schema", "kind": null}, {"id": "q-29", "label": "Question", "status": "open", "text": "[keystone] a-15 has no surviving evidence. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it.", "kind": null}, {"id": "q-30", "label": "Question", "status": "open", "text": "[keystone] d-16 has no surviving evidence. 1 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it.", "kind": null}, {"id": "q-31", "label": "Question", "status": "open", "text": "[keystone] a-13 lost evidence: 2 independent line(s) declared, 1 left. Sources: origin:langchain-ai.github.io. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it.", "kind": null}, {"id": "q-32", "label": "Question", "status": "open", "text": "[keystone] a-14 lost evidence: 2 independent line(s) declared, 1 left. Sources: origin:langchain-ai.github.io. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it.", "kind": null}, {"id": "src-10", "label": "Source", "status": "valid", "text": "https://langchain-ai.github.io/langgraph/concepts/low_level/", "kind": "url"}, {"id": "src-12", "label": "Source", "status": "valid", "text": "site/langgraph-0.6.11.dist-info/METADATA", "kind": "file"}, {"id": "src-2", "label": "Source", "status": "valid", "text": "site/langgraph/prebuilt/chat_agent_executor.py", "kind": "file"}, {"id": "src-4", "label": "Source", "status": "valid", "text": "https://langchain-ai.github.io/langgraph/how-tos/create-react-agent/", "kind": "url"}, {"id": "src-6", "label": "Source", "status": "valid", "text": "https://langchain-ai.github.io/langgraph/agents/agents/", "kind": "url"}, {"id": "src-8", "label": "Source", "status": "valid", "text": "site/langgraph/graph/state.py", "kind": "file"}, {"id": "t-17", "label": "Task", "status": "open", "text": "Ship the upgrade", "kind": null}], "edges": [{"src": "a-13", "dst": "f-1", "type": "SUPPORTED_BY"}, {"src": "a-13", "dst": "f-3", "type": "SUPPORTED_BY"}, {"src": "a-13", "dst": "f-5", "type": "SUPPORTED_BY"}, {"src": "a-14", "dst": "f-7", "type": "SUPPORTED_BY"}, {"src": "a-14", "dst": "f-9", "type": "SUPPORTED_BY"}, {"src": "a-15", "dst": "f-11", "type": "SUPPORTED_BY"}, {"src": "d-16", "dst": "a-13", "type": "RESTS_ON"}, {"src": "d-16", "dst": "a-14", "type": "RESTS_ON"}, {"src": "d-16", "dst": "a-15", "type": "RESTS_ON"}, {"src": "f-1", "dst": "src-2", "type": "FROM"}, {"src": "f-11", "dst": "src-12", "type": "FROM"}, {"src": "f-3", "dst": "src-4", "type": "FROM"}, {"src": "f-5", "dst": "src-6", "type": "FROM"}, {"src": "f-7", "dst": "src-8", "type": "FROM"}, {"src": "f-9", "dst": "src-10", "type": "FROM"}, {"src": "q-29", "dst": "a-15", "type": "ABOUT"}, {"src": "q-29", "dst": "t-17", "type": "BLOCKS"}, {"src": "q-30", "dst": "d-16", "type": "ABOUT"}, {"src": "q-30", "dst": "t-17", "type": "BLOCKS"}, {"src": "q-31", "dst": "a-13", "type": "ABOUT"}, {"src": "q-31", "dst": "t-17", "type": "BLOCKS"}, {"src": "q-32", "dst": "a-14", "type": "ABOUT"}, {"src": "q-32", "dst": "t-17", "type": "BLOCKS"}, {"src": "t-17", "dst": "d-16", "type": "IMPLEMENTS"}]}, "keystone": [{"node": "a-14", "kind": "Assumption", "text": "config_schema is how we pass runtime config", "severity": "eroded", "independent_lines": 1, "independent_lines_declared": 2, "citations": 1, "roots": ["origin:langchain-ai.github.io"], "exposure": 2, "message": "[keystone] a-14 lost evidence: 2 independent line(s) declared, 1 left. Sources: origin:langchain-ai.github.io. 2 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."}, {"node": "d-16", "kind": "Decision", "text": "Upgrade to LangGraph 1.0 with minimal code changes", "severity": "eroded", "independent_lines": 1, "independent_lines_declared": 3, "citations": 1, "roots": ["origin:langchain-ai.github.io"], "exposure": 1, "message": "[keystone] d-16 lost evidence: 3 independent line(s) declared, 1 left. Sources: origin:langchain-ai.github.io. 1 decision(s)/task(s) rest on it. Find a source independent of those roots, or verify it."}], "foreman": {"nodes": [{"id": "goal", "kind": "Goal", "text": "Upgrade the app from LangGraph 0.6 to 1.0", "status": null, "memory_ref": null, "uncertainty": null}, {"id": "a:react", "kind": "Assumption", "text": "create_react_agent is supported", "status": "refuted", "memory_ref": "a-13", "uncertainty": 0.85}, {"id": "a:cfg", "kind": "Assumption", "text": "config_schema works", "status": "valid", "memory_ref": "a-14", "uncertainty": 0.85}, {"id": "a:py", "kind": "Assumption", "text": "Python 3.9 CI keeps working", "status": "refuted", "memory_ref": "a-15", "uncertainty": 0.95}, {"id": "c:react", "kind": "Check", "text": "create_react_agent builds without deprecation", "status": null, "memory_ref": null, "uncertainty": null}, {"id": "c:cfg", "kind": "Check", "text": "StateGraph(config_schema=...) still constructs", "status": null, "memory_ref": null, "uncertainty": null}, {"id": "c:py", "kind": "Check", "text": "Python 3.9 is still supported", "status": null, "memory_ref": null, "uncertainty": null}, {"id": "a:agent", "kind": "Action", "text": "Port the agent builder", "status": "pending", "memory_ref": null, "uncertainty": null}, {"id": "a:config", "kind": "Action", "text": "Port the runtime config", "status": "pending", "memory_ref": null, "uncertainty": null}, {"id": "a:ci", "kind": "Action", "text": "Move CI to Python 3.10+", "status": "pending", "memory_ref": null, "uncertainty": null}], "edges": [{"src": "a:react", "dst": "c:react", "rel": "VALIDATED_BY"}, {"src": "a:cfg", "dst": "c:cfg", "rel": "VALIDATED_BY"}, {"src": "a:py", "dst": "c:py", "rel": "VALIDATED_BY"}, {"src": "a:agent", "dst": "goal", "rel": "IMPLEMENTS"}, {"src": "a:agent", "dst": "a:react", "rel": "REQUIRES"}, {"src": "a:config", "dst": "goal", "rel": "IMPLEMENTS"}, {"src": "a:config", "dst": "a:cfg", "rel": "REQUIRES"}, {"src": "a:ci", "dst": "goal", "rel": "IMPLEMENTS"}, {"src": "a:ci", "dst": "a:py", "rel": "REQUIRES"}], "gate": {"route": "replan", "reason": "refuted assumption blocks: a:agent, a:ci", "check": null, "assumption": "a:py", "blocked": ["a:agent", "a:ci"]}}, "gate_without_keystone": "act", "results": [{"check": "c:react", "assumption": "a:react", "text": "create_react_agent builds without deprecation", "ok": false, "why": "AgentStatePydantic has been moved to `langchain.agents`. Please update your import to `from langchain.agents i"}, {"check": "c:cfg", "assumption": "a:cfg", "text": "StateGraph(config_schema=...) still constructs", "ok": true, "why": "works (emits a deprecation warning)"}, {"check": "c:py", "assumption": "a:py", "text": "Python 3.9 is still supported", "ok": false, "why": "langgraph Requires-Python >=3.10"}]}]};
+const LIVE=D===null;
+const NS="http://www.w3.org/2000/svg";
+let ph=0, sel=null;
+const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const short=(s,n)=>!s?"":s.length>n?s.slice(0,n-1)+"…":s;
+const belief=new Set(Object.values(D.meta.beliefs));
+
+// Which belief ids does a node belong to? Used to link the three panels.
+function keysPL(n,P){
+  if(n.label==="Question"){const m=(n.text||"").match(/\[keystone\] (\S+)/);return m?[m[1]]:[]}
+  if(belief.has(n.id)) return [n.id];
+  if(n.id===D.meta.decision||n.id===D.meta.task) return [n.id];
+  const k=new Set(); // facts/sources: the beliefs they feed
+  const out={};P.edges.forEach(e=>(out[e.src]=out[e.src]||[]).push(e.dst));
+  const seen=new Set(),st=[n.id];
+  while(st.length){const c=st.pop();if(seen.has(c))continue;seen.add(c);if(belief.has(c))k.add(c);(out[c]||[]).forEach(x=>st.push(x))}
+  return [...k];
+}
+function keysFM(n,F){
+  if(n.kind==="Assumption") return n.memory_ref?[n.memory_ref]:[];
+  if(n.kind==="Goal") return [D.meta.decision];
+  const byId={};F.nodes.forEach(x=>byId[x.id]=x);
+  const k=new Set();
+  F.edges.forEach(e=>{
+    if(n.kind==="Action"&&e.src===n.id&&byId[e.dst]?.kind==="Assumption"&&byId[e.dst].memory_ref)k.add(byId[e.dst].memory_ref);
+    if(n.kind==="Check"){const o=e.src===n.id?e.dst:e.dst===n.id?e.src:null;
+      if(o&&byId[o]?.kind==="Assumption"&&byId[o].memory_ref)k.add(byId[o].memory_ref)}
+  });
+  return [...k];
+}
+const on=(keys)=>!sel||keys.includes(sel);
+function pick(keys){sel=(sel&&keys.includes(sel))?null:keys[0]||null;draw()}
+
+function layered(svg,nodes,edges,cols,keyOf,labelOf,statusOf,wid){
+  svg.innerHTML="";
+  const W=wid,colW=W/cols.length,bw=colW-14,bh=30,gap=8;
+  const by=cols.map(c=>nodes.filter(n=>c.match(n)));
+  const H=Math.max(...by.map(a=>a.length*(bh+gap)))+26;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const pos={};
+  by.forEach((arr,ci)=>{
+    el("text",{x:ci*colW+4,y:10,class:"col"},svg).textContent=cols[ci].name;
+    const off=(H-26-arr.length*(bh+gap))/2;
+    arr.forEach((n,i)=>pos[n.id]={x:ci*colW+4,y:20+off+i*(bh+gap),n});
+  });
+  edges.forEach(e=>{
+    const a=pos[e.src],b=pos[e.dst];if(!a||!b)return;
+    const [l,r]=a.x<b.x?[a,b]:[b,a];
+    const x1=l.x+bw,y1=l.y+bh/2,x2=r.x,y2=r.y+bh/2,mx=(x1+x2)/2;
+    const ks=new Set([...keyOf(a.n),...keyOf(b.n)]);
+    const hl=sel&&keyOf(a.n).includes(sel)&&keyOf(b.n).includes(sel);
+    el("path",{d:`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`,
+      class:"edge"+(hl?" hl":sel&&!hl?" dim":"")},svg);
+  });
+  Object.values(pos).forEach(({x,y,n})=>{
+    const ks=keyOf(n),hit=sel&&ks.includes(sel);
+    const g=el("g",{class:`node ${statusOf(n)}${hit?" hl":sel&&!hit?" dim":""}`},svg);
+    el("rect",{x,y,width:bw,height:bh},g);
+    el("text",{x:x+6,y:y+12},g).textContent=short(labelOf(n),Math.floor(bw/5.2));
+    el("text",{x:x+6,y:y+24,style:"fill:#8b94a7;font-size:8.5px"},g).textContent=statusOf(n);
+    g.onclick=()=>pick(ks);
+    el("title",{},g).textContent=labelOf(n);
+  });
+}
+
+function drawPL(P){
+  const lab=n=>n.label==="Question"?"? "+((n.text||"").match(/\[keystone\] (\S+)/)||["","question"])[1]+" needs a source":n.label==="Source"?(n.text||"").split("/").slice(-2).join("/").replace(/^https?:\/\//,""):n.text;
+  layered(document.getElementById("pl"),P.nodes,P.edges,
+    [{name:"Source",match:n=>n.label==="Source"},{name:"Fact",match:n=>n.label==="Fact"},
+     {name:"Belief",match:n=>n.label==="Assumption"},{name:"Decision",match:n=>n.label==="Decision"||n.label==="Question"},
+     {name:"Task",match:n=>n.label==="Task"}],
+    n=>keysPL(n,P),lab,n=>n.status,760);
+}
+function drawFM(F){
+  layered(document.getElementById("fm"),F.nodes,F.edges,
+    [{name:"Check",match:n=>n.kind==="Check"},{name:"Belief",match:n=>n.kind==="Assumption"},
+     {name:"Action",match:n=>n.kind==="Action"},{name:"Goal",match:n=>n.kind==="Goal"}],
+    n=>keysFM(n,F),n=>n.text,n=>n.status||"open",640);
+}
+function drawKS(K){
+  const box=document.getElementById("ks");box.innerHTML="";
+  K.filter(s=>s.kind==="Assumption").forEach(s=>{
+    const d=document.createElement("div");d.className="belief"+(sel?(sel===s.node?" hl":" dim"):"");
+    const decl=Math.max(s.independent_lines_declared,s.independent_lines);
+    const pips=(n,c,total)=>Array.from({length:Math.max(total,n)},(_,i)=>`<i class="pip ${c}${i<n?"":" gone"}"></i>`).join("");
+    d.innerHTML=`<div class="row"><span>${s.text}</span><span class="tag ${s.severity}">${s.severity}</span></div>
+      <div class="pips">${pips(s.citations,"",s.citations)} <span>${s.citations} citation${s.citations==1?"":"s"}</span></div>
+      <div class="pips">${pips(s.independent_lines,"i",decl)} <span>${s.independent_lines} independent line${s.independent_lines==1?"":"s"}</span></div>`;
+    d.onclick=()=>pick([s.node]);
+    const key=Object.keys(D.meta.beliefs).find(k=>D.meta.beliefs[k]===s.node);
+    if(LIVE&&key){const r=d.querySelector(".row span:last-child");
+      const mk=(t,a)=>{const b=document.createElement("button");b.className="mini";b.textContent=t;
+        b.onclick=e=>{e.stopPropagation();act({action:a,belief:key})};return b};
+      d.appendChild(mk("Re-verify","reverify"));d.appendChild(mk("Approve anyway","approve"))}
+    box.appendChild(d);
+  });
+  if(!box.children.length)box.innerHTML='<div class="sub">No live beliefs left: all were refuted.</div>';
+}
+function drawBR(){
+  const svg=document.getElementById("br");svg.innerHTML="";
+  const paths=D.blast.paths,tg=Object.keys(paths);
+  const seen=[...new Set(tg.flatMap(t=>paths[t].nodes))];
+  const depth={};tg.forEach(t=>paths[t].nodes.forEach((n,i)=>depth[n]=Math.max(depth[n]??0,i)));
+  const maxd=Math.max(...Object.values(depth)),colW=640/(maxd+1),bw=colW-12,bh=22;
+  const cols=Array.from({length:maxd+1},()=>[]);seen.forEach(n=>cols[depth[n]].push(n));
+  const H=Math.max(...cols.map(c=>c.length))*(bh+8)+8;svg.setAttribute("viewBox",`0 0 640 ${H}`);
+  const pos={};cols.forEach((c,ci)=>c.forEach((n,i)=>pos[n]={x:ci*colW,y:4+i*(bh+8)}));
+  const drawn=new Set();
+  tg.forEach(t=>paths[t].nodes.forEach((n,i,a)=>{if(!i)return;const k=a[i-1]+">"+n;if(drawn.has(k))return;drawn.add(k);
+    const p=pos[a[i-1]],q=pos[n];el("path",{class:"edge",d:`M${p.x+bw},${p.y+bh/2} L${q.x},${q.y+bh/2}`},svg)}));
+  seen.forEach(n=>{const p=pos[n],hit=tg.includes(n);const g=el("g",{class:"node"+(hit?" open":"")},svg);
+    el("rect",{x:p.x,y:p.y,width:bw,height:bh},g);
+    el("text",{x:p.x+5,y:p.y+14},g).textContent=short(n.replace(/^(fn|ep|test|pkg|mod):/,"").replace("main:",""),Math.floor(bw/5));});
+}
+function drawCK(){
+  const box=document.getElementById("ck");box.innerHTML="";
+  (D.phases[ph].results||[]).forEach(r=>{
+    const ref=D.phases[ph].foreman.nodes.find(n=>n.id===r.assumption)?.memory_ref;
+    const d=document.createElement("div");d.className="belief"+(sel&&sel!==ref?" dim":sel===ref?" hl":"");
+    d.style.cursor="pointer";d.onclick=()=>pick([ref]);
+    d.innerHTML=`<div class="row"><span>${r.text}</span><span class="tag ${r.ok?"pass":"fail"}">${r.ok?"pass":"fail"}</span></div><div class="sub">${short(r.why,110)}</div>`;
+    box.appendChild(d)});
+}
+function drawGates(){
+  const p=D.phases[ph],g=p.foreman.gate;
+  document.getElementById("gates").innerHTML=
+    `<span class="sub">Without Keystone</span><span class="route ${p.gate_without_keystone.toUpperCase()} strike">${p.gate_without_keystone.toUpperCase()}</span>
+     <span class="sub">With Keystone</span><span class="route ${g.route.toUpperCase()}">${g.route.toUpperCase()}</span>
+     <span class="sub">${short(g.reason,120)}${g.blocked.length?" · blocked: "+g.blocked.join(", "):""}</span>`;
+}
+function draw(){
+  const p=D.phases[ph];
+  document.getElementById("blurb").textContent=LIVE?"Watching the Plumbline store. Run the agent, or act as a human with the buttons.":p.blurb;
+  [...document.getElementById("phases").children].forEach((b,i)=>b.classList.toggle("on",i===ph));
+  drawGates();drawPL(p.plumbline);drawKS(p.keystone);drawBR();drawFM(p.foreman);drawCK();
+}
+function init(){
+  const ph_=document.getElementById("phases");ph_.innerHTML="";
+  if(LIVE){ph_.style.display="none";return}
+  D.phases.forEach((p,i)=>{const b=document.createElement("button");
+    b.innerHTML=`<small>Step ${i+1}</small>${p.title}`;b.onclick=()=>{ph=i;draw()};ph_.appendChild(b)});
+}
+async function act(body){await fetch("/api/action",{method:"POST",body:JSON.stringify(body)});}
+async function pull(){
+  const r=await fetch("/api/state");D=await r.json();
+  document.getElementById("busy").textContent=D.busy?"agent working…":"";
+  document.getElementById("feed").innerHTML=[...D.events].reverse().map(e=>
+    `<div><span class="t">${e.t}</span><span class="k ${e.kind}">${e.kind}</span><span>${e.text}</span></div>`).join("");
+  draw();
+}
+document.addEventListener("keydown",e=>{if(LIVE)return;if(e.key==="ArrowRight")ph=Math.min(ph+1,D.phases.length-1);
+  else if(e.key==="ArrowLeft")ph=Math.max(ph-1,0);else return;draw()});
+if(LIVE){
+  document.getElementById("controls").style.display="flex";
+  document.getElementById("feed-wrap").style.display="block";
+  pull();const es=new EventSource("/events");es.onmessage=()=>pull();
+}else{init();draw()}
+</script>
+</body>
+</html>

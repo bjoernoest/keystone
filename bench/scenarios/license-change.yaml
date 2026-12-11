@@ -1,0 +1,3 @@
+# The demo scenario itself, run as a benchmark case.
+base: ../../demo/scenario.yaml
+truly_affected: [t_dbx_deploy, t_dbx_schema]      # hand-labelled: work that assumed DBX

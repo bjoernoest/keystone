@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keystone — don't build on a keystone you haven't inspected</title>
+<style>
+  :root{--bg:#0e1116;--panel:#161b22;--line:#2a3140;--text:#e6e9ef;--dim:#8b94a7;
+        --gold:#e3b341;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--blue:#58a6ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+  header{padding:36px 24px 20px;text-align:center;border-bottom:1px solid var(--line);
+         background:radial-gradient(ellipse at top,#1d2433,transparent 70%)}
+  header h1{margin:0;font-size:34px;letter-spacing:.04em}
+  header h1 span{color:var(--gold)}
+  header p{margin:6px 0 0;color:var(--dim);font-style:italic}
+  .layers{display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+  .layer{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 14px;font-size:13px}
+  .layer b{display:block;font-size:15px}
+  .layer.k{border-color:var(--gold)}
+  .layer.k b{color:var(--gold)}
+  main{max-width:980px;margin:0 auto;padding:22px 20px 60px}
+  nav{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap}
+  nav button{flex:1;min-width:150px;background:var(--panel);color:var(--dim);border:1px solid var(--line);
+             border-radius:8px;padding:10px;cursor:pointer;font:inherit;text-align:left}
+  nav button small{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+  nav button.on{color:var(--text);border-color:var(--gold);background:#1c2230}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:14px}
+  .card h2{margin:0 0 4px;font-size:18px}
+  .sub{color:var(--dim);margin:0 0 16px}
+  .belief{padding:12px 0;border-top:1px solid var(--line)}
+  .belief:first-of-type{border-top:0}
+  .row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+  .tag{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+  .echo,.eroded{color:var(--warn);border-color:var(--warn)}
+  .thin{color:var(--blue);border-color:var(--blue)}
+  .unsupported,.fail{color:var(--bad);border-color:var(--bad)}
+  .pass,.solid{color:var(--ok);border-color:var(--ok)}
+  .bars{display:flex;gap:18px;margin-top:8px;font-size:12px;color:var(--dim);flex-wrap:wrap}
+  .pips{display:flex;gap:4px;margin-top:4px}
+  .pip{width:22px;height:10px;border-radius:3px;background:#2a3140}
+  .pip.c{background:var(--blue)}
+  .pip.i{background:var(--gold)}
+  .pip.dead{background:transparent;border:1px dashed #4a5266}
+  .legend{font-size:12px;color:var(--dim);margin-top:10px}
+  code{font:12.5px ui-monospace,Menlo,monospace;background:#0b0e13;padding:2px 6px;border-radius:5px;color:#c9d1d9}
+  .tree{font:13px/1.9 ui-monospace,Menlo,monospace}
+  .hit{color:var(--gold)}
+  .miss{color:var(--dim)}
+  .gate{display:flex;align-items:center;gap:16px;border:1px solid var(--line);border-radius:12px;padding:18px;
+        background:#0b0e13;margin-top:10px}
+  .gate .route{font-size:28px;font-weight:700;letter-spacing:.06em}
+  .route.REPLAN{color:var(--bad)} .route.VERIFY{color:var(--warn)} .route.ACT{color:var(--ok)}
+  .swap{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;text-align:center}
+  .swap div.box{border:1px solid var(--line);border-radius:10px;padding:14px;background:#0b0e13}
+  .swap .arrow{font-size:26px;color:var(--gold)}
+  .foot{display:flex;justify-content:space-between;margin-top:18px}
+  .foot button{background:var(--gold);color:#111;border:0;border-radius:8px;padding:10px 20px;font:inherit;font-weight:600;cursor:pointer}
+  .foot button.ghost{background:transparent;color:var(--dim);border:1px solid var(--line)}
+  .foot button:disabled{opacity:.35;cursor:default}
+  .say{border-left:3px solid var(--gold);padding:6px 14px;color:var(--dim);margin:14px 0 0;font-style:italic}
+  .stats{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+  .stat{flex:1;min-width:120px;background:#0b0e13;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+  .stat b{font-size:24px;display:block}
+  .step{display:none}.step.on{display:block}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Keystone</span></h1>
+  <p>Don't build on a keystone you haven't inspected.</p>
+  <div class="layers">
+    <div class="layer k"><b>Keystone</b>is the evidence really independent?</div>
+    <div class="layer"><b>Plumbline</b>has the ground moved?</div>
+    <div class="layer"><b>Foreman</b>should we proceed?</div>
+  </div>
+</header>
+
+<main>
+  <nav id="nav"></nav>
+
+  <!-- 1 -->
+  <section class="step on">
+    <div class="card">
+      <h2>What does the agent believe about LangGraph 0.6?</h2>
+      <p class="sub">Real files from the 0.6 wheels and real docs pages. Three citations can still be two lines of evidence.</p>
+
+      <div class="belief">
+        <div class="row"><span>create_react_agent is the supported way to build our agent</span><span class="tag echo">echo</span></div>
+        <div class="bars">
+          <div>3 citations<div class="pips"><i class="pip c"></i><i class="pip c"></i><i class="pip c"></i></div></div>
+          <div>2 independent lines<div class="pips"><i class="pip i"></i><i class="pip i"></i></div></div>
+          <div>docs pages share one origin</div>
+        </div>
+      </div>
+      <div class="belief">
+        <div class="row"><span>config_schema is how we pass runtime config</span><span class="tag thin">thin</span></div>
+        <div class="bars">
+          <div>2 citations<div class="pips"><i class="pip c"></i><i class="pip c"></i></div></div>
+          <div>2 independent lines<div class="pips"><i class="pip i"></i><i class="pip i"></i></div></div>
+        </div>
+      </div>
+      <div class="belief">
+        <div class="row"><span>Our Python 3.9 CI keeps working</span><span class="tag thin">thin</span></div>
+        <div class="bars">
+          <div>1 citation<div class="pips"><i class="pip c"></i></div></div>
+          <div>1 independent line<div class="pips"><i class="pip i"></i></div></div>
+        </div>
+      </div>
+      <div class="legend"><i class="pip c" style="display:inline-block"></i> citations &nbsp; <i class="pip i" style="display:inline-block"></i> independent lines of support</div>
+    </div>
+    <div class="say">"A normal agent calls this well supported. Keystone counts the lines."</div>
+  </section>
+
+  <!-- 2 -->
+  <section class="step">
+    <div class="card">
+      <h2>What can the upgrade reach in our app?</h2>
+      <p class="sub">Blast radius of <code>pkg:langgraph</code> through the call graph.</p>
+      <div class="stats">
+        <div class="stat"><b>7</b>nodes reached</div>
+        <div class="stat"><b>1</b>entry point</div>
+        <div class="stat"><b>2</b>tests affected</div>
+        <div class="stat"><b>1</b>test untouched</div>
+      </div>
+      <div class="tree">
+        <div class="hit">pkg:langgraph</div>
+        <div class="hit">&nbsp;├─ app.agent.build_agent ──→ <b>ep:main:app.cli</b></div>
+        <div class="hit">&nbsp;│&nbsp;&nbsp;&nbsp;└──→ <b>test_agent.test_agent_builds</b></div>
+        <div class="hit">&nbsp;└─ app.agent.build_workflow ──→ <b>test_workflow.test_workflow_builds</b></div>
+        <div class="miss">&nbsp;&nbsp;&nbsp;&nbsp;(not reached) test_report.test_summarize</div>
+      </div>
+    </div>
+    <div class="say">"Re-run these two tests and the entry point. Skip the rest."</div>
+  </section>
+
+  <!-- 3 -->
+  <section class="step">
+    <div class="card">
+      <h2>The upgrade lands</h2>
+      <p class="sub">Plumbline re-hashes every source. Keystone re-scores what is left.</p>
+      <div class="swap">
+        <div class="box"><b>langgraph 0.6.11</b><br><span class="sub">Python ≥3.9</span></div>
+        <div class="arrow">→</div>
+        <div class="box"><b>langgraph 1.0.0</b><br><span class="sub">Python ≥3.10</span></div>
+      </div>
+      <div class="stats" style="margin-top:16px">
+        <div class="stat"><b>3</b>sources changed</div>
+        <div class="stat"><b>6</b>memories stale</div>
+      </div>
+      <div class="belief">
+        <div class="row"><span>create_react_agent is the supported way to build our agent</span><span class="tag eroded">eroded</span></div>
+        <div class="bars"><div>2 citations<div class="pips"><i class="pip c"></i><i class="pip c"></i></div></div>
+          <div>1 independent line<div class="pips"><i class="pip i"></i><i class="pip dead"></i></div></div></div>
+      </div>
+      <div class="belief">
+        <div class="row"><span>config_schema is how we pass runtime config</span><span class="tag eroded">eroded</span></div>
+        <div class="bars"><div>1 citation<div class="pips"><i class="pip c"></i></div></div>
+          <div>1 independent line<div class="pips"><i class="pip i"></i></div></div></div>
+      </div>
+      <div class="belief">
+        <div class="row"><span>Our Python 3.9 CI keeps working</span><span class="tag unsupported">unsupported</span></div>
+        <div class="bars"><div>0 citations<div class="pips"><i class="pip dead"></i></div></div>
+          <div>0 independent lines<div class="pips"><i class="pip dead"></i></div></div></div>
+      </div>
+      <div class="legend">The docs pages still look fine, but they are one origin and say nothing about the new code.</div>
+    </div>
+    <div class="say">"Plumbline saw the change. Keystone saw the support was thin."</div>
+  </section>
+
+  <!-- 4 -->
+  <section class="step">
+    <div class="card">
+      <h2>Foreman verifies before acting</h2>
+      <p class="sub">Real checks run in a subprocess against the 1.0 files.</p>
+      <div class="belief">
+        <div class="row"><span><code>create_react_agent</code> builds without deprecation</span><span class="tag fail">fail</span></div>
+        <div class="legend">AgentStatePydantic has been moved to <code>langchain.agents</code></div>
+      </div>
+      <div class="belief">
+        <div class="row"><span><code>StateGraph(config_schema=…)</code> still constructs</span><span class="tag pass">pass</span></div>
+        <div class="legend">works, with a deprecation warning</div>
+      </div>
+      <div class="belief">
+        <div class="row"><span>Python 3.9 is still supported</span><span class="tag fail">fail</span></div>
+        <div class="legend">langgraph Requires-Python &gt;=3.10</div>
+      </div>
+      <div class="gate">
+        <div class="route REPLAN">REPLAN</div>
+        <div>refuted assumption blocks <code>Port the agent builder</code><br>
+        <span class="sub">The decision turns invalid and the task reopens. Nothing unrelated does.</span></div>
+      </div>
+    </div>
+    <div class="say">"It was not told what breaks. It found out by checking."</div>
+  </section>
+
+  <div class="foot">
+    <button class="ghost" id="prev">← Back</button>
+    <button id="next">Next →</button>
+  </div>
+</main>
+
+<script>
+  const titles=["Beliefs","Blast radius","The upgrade","The gate"];
+  const steps=[...document.querySelectorAll(".step")];
+  const nav=document.getElementById("nav");
+  let i=0;
+  titles.forEach((t,n)=>{const b=document.createElement("button");
+    b.innerHTML=`<small>Step ${n+1}</small>${t}`;b.onclick=()=>go(n);nav.appendChild(b)});
+  function go(n){i=Math.max(0,Math.min(steps.length-1,n));
+    steps.forEach((s,k)=>s.classList.toggle("on",k===i));
+    [...nav.children].forEach((b,k)=>b.classList.toggle("on",k===i));
+    document.getElementById("prev").disabled=i===0;
+    document.getElementById("next").disabled=i===steps.length-1;}
+  document.getElementById("prev").onclick=()=>go(i-1);
+  document.getElementById("next").onclick=()=>go(i+1);
+  document.addEventListener("keydown",e=>{if(e.key==="ArrowRight")go(i+1);if(e.key==="ArrowLeft")go(i-1)});
+  go(0);
+</script>
+</body>
+</html>

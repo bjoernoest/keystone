@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plumbline graph</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --raised: #fbfaf7; --ink: #1c1b18; --muted: #6d6b64; --faint: #9b998f;
+  --line: #e3e1d9; --edge: #c9c6bb; --edge-strong: #3b3a35;
+  --ok: #2e7d4f; --ok-bg: #e9f4ec; --warn: #b06a00; --warn-bg: #fdf1dc; --bad: #b42d22; --bad-bg: #fbe7e4;
+  --info: #2b5ea7; --info-bg: #e5edf9; --gray: #8a877d; --gray-bg: #f0efe9; --focus: #1c1b18;
+  --shadow: 0 1px 2px rgba(28, 27, 24, .06), 0 2px 8px rgba(28, 27, 24, .05);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151514; --panel: #1d1d1b; --raised: #232321; --ink: #eceae4; --muted: #a3a197; --faint: #77756d;
+    --line: #2f2f2b; --edge: #4a4944; --edge-strong: #e8e6df;
+    --ok: #74c795; --ok-bg: #1b2f22; --warn: #f2b55c; --warn-bg: #36290f; --bad: #f19288; --bad-bg: #3a1b18;
+    --info: #8fb5ee; --info-bg: #1a273b; --gray: #8f8d84; --gray-bg: #262624; --focus: #eceae4;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151514; --panel: #1d1d1b; --raised: #232321; --ink: #eceae4; --muted: #a3a197; --faint: #77756d;
+  --line: #2f2f2b; --edge: #4a4944; --edge-strong: #e8e6df;
+  --ok: #74c795; --ok-bg: #1b2f22; --warn: #f2b55c; --warn-bg: #36290f; --bad: #f19288; --bad-bg: #3a1b18;
+  --info: #8fb5ee; --info-bg: #1a273b; --gray: #8f8d84; --gray-bg: #262624; --focus: #eceae4;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+       display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; }
+button, input, label.btn { font: inherit; font-size: 13px; color: var(--ink); }
+button, label.btn { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px;
+                    cursor: pointer; line-height: 1.2; white-space: nowrap; }
+button:hover, label.btn:hover { border-color: var(--faint); }
+button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* header */
+header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: var(--panel);
+         border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.brand h1 { font-size: 16px; margin: 0; font-weight: 680; letter-spacing: -.01em; }
+.brand .src { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.legend { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 9px 3px 7px;
+        border-radius: 999px; background: var(--raised); border: 1px solid var(--line); color: var(--muted); }
+.chip b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.sw { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.tools { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#search { width: 190px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--raised); }
+.zoom { display: inline-flex; }
+.zoom button { border-radius: 0; margin-left: -1px; min-width: 32px; }
+.zoom button:first-child { border-radius: 7px 0 0 7px; margin-left: 0; }
+.zoom button:last-child { border-radius: 0 7px 7px 0; }
+
+/* main */
+main { display: grid; grid-template-columns: 1fr 330px; min-height: 0; }
+#canvas { overflow: auto; position: relative; background:
+  radial-gradient(circle, var(--line) 1px, transparent 1px) 0 0 / 22px 22px; }
+#empty { padding: 48px 24px; color: var(--muted); max-width: 560px; }
+#empty code, aside code { background: var(--gray-bg); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+aside { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 16px 18px 24px; }
+aside h2 { font-size: 15.5px; margin: 0 0 6px; line-height: 1.35; }
+aside h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint);
+           margin: 20px 0 8px; font-weight: 650; }
+aside ul { list-style: none; padding: 0; margin: 0; }
+aside li { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+aside li:last-child { border-bottom: 0; }
+aside a, .link { color: var(--info); cursor: pointer; text-decoration: none; }
+aside a:hover, .link:hover { text-decoration: underline; }
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; padding: 2px 8px;
+         border-radius: 999px; }
+.meta { color: var(--muted); font-size: 12.5px; }
+.hint { color: var(--muted); font-size: 13px; margin: 0; }
+.row { display: flex; gap: 8px; align-items: baseline; }
+.row .grow { flex: 1; min-width: 0; }
+.ev { color: var(--muted); font-size: 12px; }
+.future { opacity: .45; }
+.note { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; font-size: 13px; }
+.note .by { font-size: 11.5px; color: var(--muted); }
+.close { float: right; border: 0; background: transparent; color: var(--muted); font-size: 18px; padding: 0 4px; }
+
+/* footer timeline */
+footer { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; padding: 10px 16px 12px;
+         border-top: 1px solid var(--line); background: var(--panel); }
+.track { position: relative; padding-top: 12px; }
+.track input[type=range] { width: 100%; margin: 0; accent-color: var(--ink); }
+#marks { position: absolute; left: 8px; right: 8px; top: 0; height: 12px; }
+.mark { position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%;
+        border: 2px solid var(--panel); cursor: pointer; padding: 0; }
+.mark:hover { transform: scale(1.3); }
+#tlabel { grid-column: 1 / -1; font-size: 13px; color: var(--muted); min-height: 1.4em; overflow: hidden;
+          text-overflow: ellipsis; white-space: nowrap; }
+#tlabel b { color: var(--ink); font-weight: 600; }
+
+/* graph */
+svg text { font-family: inherit; }
+.colhead { font-size: 11.5px; fill: var(--faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 650; }
+.colcount { font-size: 11.5px; fill: var(--faint); }
+.edge { fill: none; stroke: var(--edge); stroke-width: 1.1; opacity: .75; transition: opacity .15s; }
+.edge.CONTRADICTS { stroke: var(--bad); stroke-dasharray: 5 4; stroke-width: 1.7; opacity: 1; }
+.edge.SUPERSEDES { stroke: var(--muted); stroke-dasharray: 2 4; }
+.edge.hl { stroke: var(--edge-strong); stroke-width: 1.9; opacity: 1; }
+.node { cursor: pointer; }
+.node .card { fill: var(--panel); stroke: var(--line); stroke-width: 1; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.06)); }
+.node .bar { stroke: none; }
+.node .kind { font-size: 11.5px; fill: var(--faint); font-weight: 600; letter-spacing: .02em; }
+.node .st { font-size: 11.5px; font-weight: 650; }
+.node .tx { font-size: 13.5px; fill: var(--ink); }
+.node:hover .card { stroke: var(--faint); }
+.node.sel .card { stroke: var(--focus); stroke-width: 2.2; }
+.node.match .card { stroke: var(--info); stroke-width: 2.2; }
+.dim { opacity: .16; }
+.node.hidden, .edge.hidden { display: none; }
+.changed .card { animation: pulse 1.1s ease-out; }
+@keyframes pulse { from { stroke-width: 7; stroke: var(--warn); } to { stroke-width: 1; } }
+@media (prefers-reduced-motion: reduce) { .changed .card { animation: none; } .edge { transition: none; } }
+
+@media (max-width: 860px) {
+  main { grid-template-columns: 1fr; grid-template-rows: 1fr minmax(0, 38vh); }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+  .tools { margin-left: 0; width: 100%; }
+  #search { flex: 1; width: auto; min-width: 0; }
+  .brand .src { max-width: 140px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><h1>Plumbline graph</h1><span class="src" id="src"></span></div>
+  <div class="legend" id="legend" aria-label="Status counts"></div>
+  <div class="tools">
+    <input id="search" type="search" placeholder="Find a node…" aria-label="Find a node by id or text">
+    <div class="zoom" role="group" aria-label="Zoom">
+      <button id="zout" title="Zoom out" aria-label="Zoom out">−</button>
+      <button id="zfit" title="Fit to screen">Fit</button>
+      <button id="zin" title="Zoom in" aria-label="Zoom in">+</button>
+    </div>
+    <label class="btn" title="Show the facts workers recorded as task outputs">
+      <input type="checkbox" id="outputs"> Outputs</label>
+    <label class="btn" title="Load a JSON file from `plumbline export`">Open…
+      <input type="file" id="file" accept=".json,application/json" hidden></label>
+    <button id="live" hidden aria-pressed="false">Live</button>
+  </div>
+</header>
+<main>
+  <div id="canvas"><div id="empty">
+    <p><b>No graph loaded.</b></p>
+    <p>Run <code>plumbline view</code> to open a store, or <code>plumbline export -o graph.json</code> and use
+      <b>Open…</b>. With <code>plumbline serve-mcp --transport http</code> this page is served live at
+      <code>/viewer</code>.</p>
+  </div></div>
+  <aside id="panel" aria-live="polite"></aside>
+</main>
+<footer>
+  <button id="play" aria-label="Replay the change history">▶ Replay</button>
+  <div class="track">
+    <div id="marks"></div>
+    <input type="range" id="time" min="0" max="0" value="0" aria-label="Point in the change history">
+  </div>
+  <div id="tlabel"></div>
+</footer>
+<script>
+const EMBEDDED = /*__PLUMBLINE_DATA__*/null;
+const COLS = ["Source", "Fact", "Assumption", "Decision", "Task"];
+const COLNAMES = {Source: "Sources", Fact: "Facts", Assumption: "Assumptions", Decision: "Decisions", Task: "Tasks"};
+const DEP = new Set(["FROM", "DERIVED_FROM", "SUPPORTED_BY", "RESTS_ON", "IMPLEMENTS", "DEPENDS_ON"]);
+const W = 218, H = 82, GAPX = 46, GAPY = 12, TOP = 54, LEFT = 18, CHARS = 29, LINES = 3;
+// status -> tone; tones drive every colour in the page
+const TONE = {valid: "ok", done: "ok", unverified: "gray", open: "gray", source: "gray", claimed: "info",
+              stale: "warn", at_risk: "warn", contradicted: "bad", invalid: "bad", reopened: "bad", superseded: "gray"};
+const LEGEND = [["ok", "OK", ["valid", "done"]], ["gray", "Unchecked / open", ["unverified", "open"]],
+                ["info", "Claimed", ["claimed"]], ["warn", "Stale / at risk", ["stale", "at_risk"]],
+                ["bad", "Contradicted / invalid / reopened", ["contradicted", "invalid", "reopened"]],
+                ["gray", "Superseded", ["superseded"]]];
+const KEY_EVENTS = {source_changed: ["warn", "Source changed"], refuted: ["bad", "Refuted"],
+                    contradicted: ["bad", "Contradicted"], superseded: ["info", "Re-planned"]};
+const $ = (id) => document.getElementById(id);
+let G = null, sel = null, steps = [], live = null, zoom = null, hover = null;
+
+function idKey(id) { const m = /^(.*)-(\d+)$/.exec(id); return m ? [m[1], +m[2]] : [id, -1]; }
+function byId(a, b) { const x = idKey(a), y = idKey(b); return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]; }
+function parseVal(v) { return v === "True" ? true : v === "False" ? false : v === "None" ? null : v; }
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function tone(n, s) { return n.label === "Source" ? "gray" : (s.at_risk && TONE[s.status] === "ok" ? "warn" : TONE[s.status] || "gray"); }
+function statusText(n, s) {
+  if (n.label === "Source") return s.kind;
+  return (s.status || "").replace("_", " ") + (s.at_risk && s.status !== "at_risk" ? " · at risk" : "");
+}
+function label(n, s) { return n.label === "Source" ? s.ref : s.text; }
+function wrap(text, chars = CHARS, lines = LINES) {
+  const words = String(text ?? "").split(/\s+/), out = [];
+  let cur = "";
+  for (const w of words) {
+    if ((cur + " " + w).trim().length > chars && cur) { out.push(cur); cur = w; if (out.length === lines) break; }
+    else cur = (cur + " " + w).trim();
+  }
+  if (out.length < lines && cur) out.push(cur);
+  const used = out.join(" ").length;
+  if (used < String(text ?? "").trim().length) out[out.length - 1] = out[out.length - 1].slice(0, chars - 1).replace(/\s+\S*$/, "") + "…";
+  return out;
+}
+
+// ------------------------------------------------------------------ data
+function load(data, source) {
+  const nodes = new Map(), changes = [], edges = [], claims = new Map();
+  for (const n of data.nodes) nodes.set(n.props.id, {label: n.label, p: n.props});
+  const on = new Map(), cause = new Map(), notesAbout = new Map();
+  for (const e of data.edges) {
+    if (e.type === "ON") on.set(e.src, e.dst);
+    else if (e.type === "CAUSED_BY") cause.set(e.src, e.dst);
+    else if (e.type === "CLAIMED") claims.set(e.dst, {agent: e.src, until: e.props.until});
+    else if (e.type === "ABOUT" && nodes.get(e.src)?.label === "Note")
+      (notesAbout.get(e.dst) || notesAbout.set(e.dst, []).get(e.dst)).push(nodes.get(e.src).p);
+    else if (nodes.has(e.src) && nodes.has(e.dst) && COLS.includes(nodes.get(e.src).label)) edges.push(e);
+  }
+  for (const [id, n] of nodes) if (n.label === "Change") changes.push({...n.p, on: on.get(id), cause: cause.get(id)});
+  changes.sort((a, b) => a.seq - b.seq);
+  // task outputs: Source{kind: task} and the facts recorded from it (hidden unless toggled on)
+  const outputs = new Set();
+  for (const [id, n] of nodes) if (n.label === "Source" && n.p.kind === "task") outputs.add(id);
+  for (const e of edges) if (e.type === "FROM" && outputs.has(e.dst)) outputs.add(e.src);
+  const showOut = $("outputs").checked;
+  const graph = [...nodes.entries()].filter(([id, n]) => COLS.includes(n.label) && (showOut || !outputs.has(id)))
+    .map(([id, n]) => ({id, ...n}));
+  const keep = new Set(graph.map(n => n.id));
+  G = {nodes: new Map(graph.map(n => [n.id, n])), edges: edges.filter(e => keep.has(e.src) && keep.has(e.dst)),
+       changes, claims, notesAbout, all: nodes, raw: data, source};
+  layout();
+  const times = new Set(changes.map(c => c.at));
+  for (const n of graph) if (n.p.created_at != null) times.add(n.p.created_at);
+  steps = [...times].sort((a, b) => a - b);
+  const t = $("time"); t.max = steps.length; t.value = steps.length;
+  $("src").textContent = source || ""; $("src").title = source || "";
+  $("empty")?.remove();
+  marks();
+  if (zoom === null) fit(); else render();
+}
+
+function layout() {
+  // columns by kind; rows ordered so each node sits near what it rests on (barycenter, left to right)
+  const pos = new Map(), cols = COLS.map(() => []);
+  for (const n of G.nodes.values()) cols[COLS.indexOf(n.label)].push(n);
+  const ups = new Map();
+  for (const e of G.edges) if (DEP.has(e.type)) (ups.get(e.src) || ups.set(e.src, []).get(e.src)).push(e.dst);
+  cols.forEach((col, ci) => {
+    col.sort((a, b) => byId(a.id, b.id));
+    const rank = new Map();
+    for (const n of col) {
+      const ys = (ups.get(n.id) || []).map(u => pos.get(u)?.row ?? rank.get(u)).filter(r => r != null);
+      rank.set(n.id, ys.length ? ys.reduce((s, r) => s + r, 0) / ys.length + 0.001 * col.indexOf(n) : col.indexOf(n));
+    }
+    col.sort((a, b) => rank.get(a.id) - rank.get(b.id) || byId(a.id, b.id));
+    col.forEach((n, i) => pos.set(n.id, {col: ci, row: i, x: LEFT + ci * (W + GAPX), y: TOP + i * (H + GAPY)}));
+  });
+  G.pos = pos; G.cols = cols;
+  G.width = LEFT * 2 + COLS.length * W + (COLS.length - 1) * GAPX + 40;
+  G.height = TOP + Math.max(1, ...cols.map(c => c.length)) * (H + GAPY) + 24;
+}
+
+function stateAt(t) {
+  const st = new Map();
+  for (const n of G.nodes.values()) st.set(n.id, {...n.p, visible: n.p.created_at == null || n.p.created_at <= t});
+  for (let i = G.changes.length - 1; i >= 0; i--) {   // undo changes after t, newest first
+    const c = G.changes[i];
+    if (c.at <= t) break;
+    const s = st.get(c.on);
+    if (!s) continue;
+    s[c.field] = parseVal(c.from);
+    if (c.undo) Object.assign(s, JSON.parse(c.undo));   // side properties the change overwrote
+  }
+  return st;
+}
+
+function edgePath(a, b) {
+  const A = G.pos.get(a), B = G.pos.get(b);
+  if (A.col === B.col) {
+    const x = A.x + W, y1 = A.y + H / 2, y2 = B.y + H / 2, bend = 26 + Math.abs(y2 - y1) * 0.12;
+    return `M${x},${y1} C${x + bend},${y1} ${x + bend},${y2} ${x},${y2}`;
+  }
+  const [x1, x2] = A.col > B.col ? [A.x, B.x + W] : [A.x + W, B.x];
+  const y1 = A.y + H / 2, y2 = B.y + H / 2, mx = (x1 + x2) / 2;
+  return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+}
+
+function closure(start, dir) {
+  const out = new Set([start]), q = [start];
+  while (q.length) {
+    const id = q.shift();
+    for (const e of G.shown || G.edges) {
+      if (!DEP.has(e.type)) continue;
+      const nxt = dir === "up" ? (e.src === id ? e.dst : null) : (e.dst === id ? e.src : null);
+      if (nxt && !out.has(nxt)) { out.add(nxt); q.push(nxt); }
+    }
+  }
+  return out;
+}
+
+function currentT() { const ti = +$("time").value; return ti === 0 ? -Infinity : ti >= steps.length ? Infinity : steps[ti]; }
+
+// ---------------------------------------------------------------- render
+let lastState = null;
+function render() {
+  const t = currentT(), st = stateAt(t);
+  G.st = st;
+  const shown = [];
+  for (const e of G.edges) {
+    const impl = e.type === "IMPLEMENTS" ? st.get(e.src)?.implements : null;
+    shown.push(impl && G.nodes.has(impl) ? {...e, dst: impl} : e);
+  }
+  G.shown = shown.filter(e => st.get(e.src)?.visible && st.get(e.dst)?.visible);
+  const focus = sel || hover;
+  const hi = focus ? new Set([...closure(focus, "up"), ...closure(focus, "down")]) : null;
+  const q = $("search").value.trim().toLowerCase();
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", Math.ceil(G.width * zoom)); svg.setAttribute("height", Math.ceil(G.height * zoom));
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Plumbline dependency graph");
+  let html = `<g transform="scale(${zoom})">`;
+  COLS.forEach((c, i) => {
+    const n = G.cols[i].filter(x => st.get(x.id).visible).length;
+    html += `<text class="colhead" x="${LEFT + i * (W + GAPX)}" y="28">${COLNAMES[c]}</text>
+             <text class="colcount" x="${LEFT + i * (W + GAPX) + W}" y="28" text-anchor="end">${n}</text>`;
+  });
+  for (const e of shown) {
+    const vis = st.get(e.src)?.visible && st.get(e.dst)?.visible;
+    const on = hi && hi.has(e.src) && hi.has(e.dst) && DEP.has(e.type);
+    html += `<path class="edge ${e.type}${vis ? "" : " hidden"}${hi ? (on ? " hl" : " dim") : ""}" d="${edgePath(e.src, e.dst)}"><title>${esc(e.src)} ${esc(e.type)} ${esc(e.dst)}</title></path>`;
+  }
+  for (const n of G.nodes.values()) {
+    const s = st.get(n.id), p = G.pos.get(n.id), tn = tone(n, s);
+    const prev = lastState?.get(n.id);
+    const changed = prev && prev.visible && (prev.status !== s.status || prev.at_risk !== s.at_risk);
+    const text = label(n, s), lines = wrap(text);
+    const match = q && (n.id.toLowerCase().includes(q) || String(text).toLowerCase().includes(q));
+    const notes = (G.notesAbout.get(n.id) || []).length;
+    html += `<g class="node${s.visible ? "" : " hidden"}${sel === n.id ? " sel" : ""}${hi && !hi.has(n.id) ? " dim" : ""}${changed ? " changed" : ""}${match ? " match" : ""}"
+      data-id="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(n.label + " " + n.id + ", " + statusText(n, s) + ": " + text)}" transform="translate(${p.x},${p.y})">
+      <title>${esc(text)}</title>
+      <rect class="card" width="${W}" height="${H}" rx="9"></rect>
+      <rect class="bar" width="5" height="${H}" rx="2.5" fill="var(--${tn})"></rect>
+      <text class="kind" x="15" y="17">${esc(n.id)}</text>
+      <text class="st" x="${W - 10}" y="17" text-anchor="end" fill="var(--${tn})">${esc(statusText(n, s))}${notes ? ` · ✎${notes}` : ""}</text>
+      ${lines.map((l, i) => `<text class="tx" x="15" y="${38 + i * 17}">${esc(l)}</text>`).join("")}
+    </g>`;
+  }
+  svg.innerHTML = html + "</g>";
+  const canvas = $("canvas"); canvas.querySelector("svg")?.remove(); canvas.appendChild(svg);
+  lastState = st;
+  legend(st);
+  timeLabel(t);
+  if (sel) panel(sel, st, t); else overview(st, t);
+}
+
+function legend(st) {
+  const counts = {};
+  for (const n of G.nodes.values()) {
+    const s = st.get(n.id); if (!s.visible || n.label === "Source") continue;
+    counts[s.status] = (counts[s.status] || 0) + 1;
+  }
+  $("legend").innerHTML = LEGEND.map(([tn, name, keys]) => {
+    const c = keys.reduce((a, k) => a + (counts[k] || 0), 0);
+    return c ? `<span class="chip" title="${esc(keys.join(", "))}"><span class="sw" style="background:var(--${tn})"></span>${esc(name)} <b>${c}</b></span>` : "";
+  }).join("");
+}
+
+function describe(c) {
+  return `<b>${esc(c.on)}</b> ${esc(c.field)}: ${esc(c.from ?? "∅")} → <b>${esc(c.to)}</b> <span class="ev">(${esc(c.event.replace("_", " "))}${c.cause ? ", because of " + esc(c.cause) : ""})</span>`;
+}
+function timeLabel(t) {
+  const done = G.changes.filter(c => c.at <= t), last = done[done.length - 1];
+  const ti = +$("time").value;
+  $("tlabel").innerHTML = ti === 0 ? "Before anything was recorded" : ti >= steps.length
+    ? `Now · ${G.changes.length} changes recorded · drag the slider or press Replay to watch how they spread`
+    : last ? `#${last.seq} · ${describe(last)}` : `Step ${ti} of ${steps.length}`;
+}
+
+function marks() {
+  // one marker per key event (first change of that kind at a point in time)
+  const seen = new Set(), out = [];
+  for (const c of G.changes) {
+    const k = KEY_EVENTS[c.event]; if (!k) continue;
+    const i = steps.indexOf(c.at); const key = c.event + "@" + i;
+    if (seen.has(key)) continue; seen.add(key);
+    out.push({i, tone: k[0], name: k[1], c});
+  }
+  G.events = out;
+  $("marks").innerHTML = out.map(m => `<button class="mark" style="left:${(m.i / steps.length) * 100}%;background:var(--${m.tone})"
+    data-step="${m.i}" title="${esc(m.name)}: ${esc(m.c.on)}" aria-label="Jump to: ${esc(m.name)} ${esc(m.c.on)}"></button>`).join("");
+}
+
+function link(id) { return `<a data-go="${esc(id)}">${esc(id)}</a>`; }
+function badge(n, s) { const tn = tone(n, s); return `<span class="badge" style="color:var(--${tn});background:var(--${tn}-bg)">${esc(statusText(n, s))}</span>`; }
+
+function overview(st, t) {
+  const todo = [], wrong = [];
+  for (const n of G.nodes.values()) {
+    const s = st.get(n.id); if (!s.visible || n.label === "Source") continue;
+    if (["stale", "at_risk", "reopened"].includes(s.status) || (s.at_risk && s.status !== "contradicted")) todo.push({n, s});
+    else if (["contradicted", "invalid"].includes(s.status)) wrong.push({n, s});
+  }
+  const order = (a, b) => COLS.indexOf(a.n.label) - COLS.indexOf(b.n.label) || byId(a.n.id, b.n.id);
+  todo.sort(order); wrong.sort(order);
+  const item = ({n, s}) => `<li class="row"><span class="grow">${link(n.id)} ${esc(label(n, s))}</span>${badge(n, s)}</li>`;
+  const evs = (G.events || []).filter(e => steps[e.i] <= t);
+  $("panel").innerHTML = `
+    <h2>${todo.length ? `${todo.length} item${todo.length > 1 ? "s" : ""} to re-check or redo` : "Nothing to do"}</h2>
+    <p class="hint">${todo.length ? "Amber: a source changed, so a re-check is due. Red: work was reopened." : "No stale, at-risk or reopened items at this point in time."}
+      Click a node to see what it rests on and its history.</p>
+    ${todo.length ? `<h3>To do</h3><ul>${todo.map(item).join("")}</ul>` : ""}
+    ${wrong.length ? `<h3>Known to be wrong</h3><ul>${wrong.map(item).join("")}</ul>` : ""}
+    <h3>Key events</h3>
+    <ul>${evs.length ? evs.map(e => `<li class="row"><span class="sw" style="background:var(--${e.tone})"></span><span class="grow"><a data-step="${e.i}">${esc(e.name)}</a> · ${link(e.c.on)} <span class="ev">${esc((G.all.get(e.c.on)?.p.text || G.all.get(e.c.on)?.p.ref || "").slice(0, 60))}</span></span></li>`).join("") : "<li class='hint'>None yet at this point in time.</li>"}</ul>`;
+}
+
+function panel(id, st, t = Infinity) {
+  const n = G.nodes.get(id), s = st.get(id);
+  const E = G.shown || G.edges;
+  const ups = E.filter(e => e.src === id), downs = E.filter(e => e.dst === id);
+  const hist = G.changes.filter(c => c.on === id).reverse();
+  const claim = G.claims.get(id);
+  const nm = x => { const m = G.nodes.get(x); return m ? esc(label(m, st.get(x) || m.p)) : ""; };
+  const notes = G.notesAbout.get(id) || [];
+  $("panel").innerHTML = `<button class="close" aria-label="Close" data-close>×</button>
+    <div class="meta">${esc(n.label)} · ${esc(id)}${claim ? " · claimed by " + esc(claim.agent) : ""}</div>
+    <h2>${esc(label(n, s))}</h2>
+    <div>${badge(n, s)}${n.label === "Source" ? ` <span class="meta">hash ${esc(String(s.hash).slice(0, 12))}</span>` : ""}</div>
+    ${s.note ? `<p class="meta">Note on last check: ${esc(s.note)}</p>` : ""}
+    ${notes.length ? `<h3>Notes</h3>${notes.map(x => `<div class="note"><div class="by">${esc(x.by)}</div>${esc(x.text)}</div>`).join("")}` : ""}
+    <h3>Rests on</h3><ul>${ups.map(e => `<li>${link(e.dst)} ${nm(e.dst)} <span class="ev">${esc(e.type)}</span></li>`).join("") || "<li class='hint'>nothing</li>"}</ul>
+    <h3>Depended on by</h3><ul>${downs.map(e => `<li>${link(e.src)} ${nm(e.src)} <span class="ev">${esc(e.type)}</span></li>`).join("") || "<li class='hint'>nothing</li>"}</ul>
+    <h3>History</h3><ul>${hist.map(c => `<li${c.at > t ? ' class="future" title="after the selected point in time"' : ""}>#${c.seq} ${esc(c.field)}: ${esc(c.from ?? "∅")} → <b>${esc(c.to)}</b> <span class="ev">${esc(c.event.replace("_", " "))}${c.cause ? " · because of " + link(c.cause) : ""}</span></li>`).join("") || "<li class='hint'>no changes</li>"}</ul>`;
+}
+
+// ------------------------------------------------------------- interaction
+function select(id) { sel = sel === id ? null : id; render(); if (sel) reveal(sel); }
+function reveal(id) {
+  const p = G.pos.get(id); if (!p) return;
+  const c = $("canvas"), x = p.x * zoom, y = p.y * zoom;
+  if (x < c.scrollLeft || x + W * zoom > c.scrollLeft + c.clientWidth || y < c.scrollTop || y + H * zoom > c.scrollTop + c.clientHeight)
+    c.scrollTo({left: x - c.clientWidth / 2 + W * zoom / 2, top: y - c.clientHeight / 2, behavior: "smooth"});
+}
+function fit() {
+  const c = $("canvas");
+  // never shrink text below legibility; scroll sideways instead
+  zoom = Math.max(0.8, Math.min(1, (c.clientWidth - 8) / G.width));
+  render();
+}
+function setZoom(z) { zoom = Math.max(0.35, Math.min(1.6, z)); render(); }
+
+$("canvas").addEventListener("click", e => { const g = e.target.closest(".node"); if (g) select(g.dataset.id); });
+$("canvas").addEventListener("keydown", e => { const g = e.target.closest(".node"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); select(g.dataset.id); } });
+$("canvas").addEventListener("mouseover", e => { const g = e.target.closest(".node"); const id = g?.dataset.id || null; if (!sel && id !== hover) { hover = id; render(); } });
+$("canvas").addEventListener("mouseleave", () => { if (hover) { hover = null; render(); } });
+document.addEventListener("click", e => {
+  const go = e.target.closest("[data-go]"); if (go) { sel = null; select(go.dataset.go); return; }
+  const st = e.target.closest("[data-step]"); if (st) { $("time").value = st.dataset.step; render(); return; }
+  if (e.target.closest("[data-close]")) { sel = null; render(); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && sel) { sel = null; render(); } });
+$("time").addEventListener("input", render);
+$("zin").addEventListener("click", () => setZoom(zoom * 1.2));
+$("zout").addEventListener("click", () => setZoom(zoom / 1.2));
+$("zfit").addEventListener("click", fit);
+$("search").addEventListener("input", () => G && render());
+$("search").addEventListener("keydown", e => {
+  if (e.key !== "Enter" || !G) return;
+  const q = $("search").value.trim().toLowerCase();
+  const hit = [...G.nodes.values()].find(n => n.id.toLowerCase() === q) ||
+              [...G.nodes.values()].find(n => G.st.get(n.id).visible && String(label(n, G.st.get(n.id))).toLowerCase().includes(q));
+  if (hit) { sel = null; select(hit.id); }
+});
+$("outputs").addEventListener("change", () => { if (G) { const t = $("time").value; load(G.raw, G.source); $("time").value = t; render(); } });
+window.addEventListener("resize", () => { if (G && zoom && $("canvas").clientWidth > G.width * zoom + 40) fit(); });
+
+let timer = null;
+$("play").addEventListener("click", () => {
+  if (timer) { clearInterval(timer); timer = null; $("play").textContent = "▶ Replay"; return; }
+  const t = $("time"); if (+t.value >= steps.length) t.value = 0;
+  $("play").textContent = "❚❚ Pause";
+  timer = setInterval(() => {
+    if (+t.value >= steps.length) { clearInterval(timer); timer = null; $("play").textContent = "▶ Replay"; return; }
+    t.value = +t.value + 1; render();
+  }, 380);
+});
+$("file").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { zoom = null; load(JSON.parse(await f.text()), f.name); } catch (err) { alert("Not a Plumbline export: " + err.message); }
+});
+
+async function fetchLive() {
+  const r = await fetch("export.json", {cache: "no-store"});
+  if (!r.ok) throw new Error(r.status);
+  const atEnd = !G || +$("time").value >= steps.length, t = $("time").value;
+  load(await r.json(), "live · " + location.host);
+  if (!atEnd) { $("time").value = t; render(); }
+}
+if (EMBEDDED) load(EMBEDDED, EMBEDDED.source || "");
+else if (location.protocol.startsWith("http")) {
+  fetchLive().then(() => {
+    const b = $("live"); b.hidden = false;
+    b.addEventListener("click", () => {
+      if (live) { clearInterval(live); live = null; b.setAttribute("aria-pressed", "false"); return; }
+      live = setInterval(() => fetchLive().catch(() => {}), 2000);
+      b.setAttribute("aria-pressed", "true");
+    });
+  }).catch(() => {});
+}
+</script>
+</body>
+</html>

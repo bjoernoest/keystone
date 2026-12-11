@@ -1,0 +1,38 @@
+{
+  "description": "A hand-verifiable synthetic corpus for the Keystone echo/keystone demo. All papers and datasets are fictional; the structure is the test subject.",
+  "claims": [
+    {"id": "C2", "kind": "Claim", "text": "Warming shifts species ranges upward", "doi": "10.0000/claim-c2"}
+  ],
+  "papers": [
+    {"id": "P1", "text": "Herbarium resurvey of alpine plots", "doi": "10.0000/p1"},
+    {"id": "P2", "text": "Range shifts in the same herbarium archive", "doi": "10.0000/p2"},
+    {"id": "P3", "text": "A model using the herbarium archive", "doi": "10.0000/p3"},
+    {"id": "P4", "text": "A citation of the herbarium model", "doi": "10.0000/p4"},
+    {"id": "P5", "text": "A review of the herbarium model", "doi": "10.0000/p5"},
+    {"id": "P6", "text": "Independent field transects A", "doi": "10.0000/p6"},
+    {"id": "P7", "text": "Independent field transects B", "doi": "10.0000/p7"}
+  ],
+  "datasets": [
+    {"id": "H", "text": "Shared herbarium archive 1900-1950", "doi": "10.0000/dataset-h"},
+    {"id": "F6", "text": "Field transects A, 2024", "doi": "10.0000/dataset-f6"},
+    {"id": "F7", "text": "Field transects B, 2024", "doi": "10.0000/dataset-f7"}
+  ],
+  "supports": [
+    {"claim": "C2", "paper": "P1"}, {"claim": "C2", "paper": "P2"},
+    {"claim": "C2", "paper": "P3"}, {"claim": "C2", "paper": "P4"},
+    {"claim": "C2", "paper": "P5"}, {"claim": "C2", "paper": "P6"},
+    {"claim": "C2", "paper": "P7"}
+  ],
+  "derives": [
+    {"paper": "P1", "dataset": "H"}, {"paper": "P2", "dataset": "H"},
+    {"paper": "P3", "dataset": "H"}, {"paper": "P4", "dataset": "H"},
+    {"paper": "P5", "dataset": "H"}, {"paper": "P6", "dataset": "F6"},
+    {"paper": "P7", "dataset": "F7"}
+  ],
+  "expected": {
+    "support_edges": 7,
+    "independent_lines": 3,
+    "independent_roots": ["H", "F6", "F7"],
+    "echo_support": 5
+  }
+}

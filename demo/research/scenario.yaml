@@ -1,0 +1,97 @@
+# The corrected-evidence scenario: a research team chooses a battery cell for "Helios".
+#
+# Four agents share one graph. The Researcher records sourced facts from papers;
+# the Analyst turns them into assumptions, decisions and tasks; two Engineers
+# work in parallel via next_step. After all tasks are done, an erratum changes
+# the thermal result. Plumbline re-checks one fact, invalidates one decision and
+# reopens exactly the two tasks that rested on it.
+#
+# `expected` is the ground truth, written before the first run.
+
+name: corrected-thermal-report
+description: Kestrel's 95% thermal figure was measured at the wrong temperature; the team re-plans around Ferrite.
+source_dir: papers
+mission: |
+  The project is designing the Helios battery prototype (see brief.md). Research papers and
+  datasheets live under docs/. Files are the source of truth; memory can be out of date.
+
+facts:
+  f_kestrel_thermal: {text: "Kestrel retains 95% capacity after 1,000 cycles at 45 C", source: docs/kestrel-thermal.md}
+  f_kestrel_cost:    {text: "Kestrel costs 105 EUR per kWh", source: docs/kestrel-cost.md}
+  f_kestrel_supply:  {text: "Kestrel is qualified by Northvolt and ACC", source: docs/kestrel-supply.md}
+  f_ferrite_thermal: {text: "Ferrite retains 93% capacity after 1,000 cycles at 45 C", source: docs/ferrite-thermal.md}
+  f_ferrite_cost:    {text: "Ferrite costs 118 EUR per kWh", source: docs/ferrite-cost.md}
+  f_safety:          {text: "Helios needs an independent thermal cutoff and a 1,000-cycle validation run", source: docs/requirements.md}
+  f_recycling:       {text: "Prototype cells need a documented recycling handoff", source: docs/requirements.md}
+
+assumptions:
+  a_kestrel_thermal: {text: "Kestrel meets the Helios 45 C thermal requirement", supported_by: [f_kestrel_thermal]}
+  a_kestrel_budget:  {text: "Kestrel fits the 120 EUR per kWh budget", supported_by: [f_kestrel_cost]}
+  a_kestrel_supply:  {text: "Kestrel has two qualified suppliers", supported_by: [f_kestrel_supply]}
+  a_ferrite_thermal: {text: "Ferrite meets the Helios 45 C thermal requirement", supported_by: [f_ferrite_thermal]}
+  a_ferrite_budget:  {text: "Ferrite fits the 120 EUR per kWh budget", supported_by: [f_ferrite_cost]}
+  a_safety:          {text: "Helios needs independent cutoff and validation", supported_by: [f_safety]}
+  a_recycling:       {text: "Helios cells need a recycling path", supported_by: [f_recycling]}
+
+decisions:
+  d_eval_kestrel: {text: "Kestrel passes the thermal review", rests_on: [a_kestrel_thermal]}
+  d_rec:          {text: "Recommend Kestrel for Helios", rests_on: [d_eval_kestrel]}
+  d_eval_ferrite: {text: "Ferrite is the fallback candidate", rests_on: [a_ferrite_thermal, a_ferrite_budget]}
+  d_safety:       {text: "Use an independent cutoff and validate for 1,000 cycles", rests_on: [a_safety]}
+  d_cost:         {text: "Fund the Kestrel prototype at 105 EUR per kWh", rests_on: [a_kestrel_budget]}
+  d_supply:       {text: "Use Northvolt and ACC as the qualified supply pair", rests_on: [a_kestrel_supply]}
+  d_recycling:    {text: "Return prototype cells to the supplier recycling program", rests_on: [a_recycling]}
+
+tasks:
+  t_thermal_report: {text: "Write the Helios thermal validation report for Kestrel", implements: d_rec}
+  t_bms_limits:     {text: "Configure Kestrel BMS charge and temperature limits", implements: d_rec, depends_on: [t_thermal_report]}
+  t_cost_model:     {text: "Build the Kestrel prototype cost model", implements: d_cost}
+  t_supply_plan:    {text: "Write the dual-supplier qualification plan", implements: d_supply}
+  t_cutoff:         {text: "Design the independent thermal cutoff", implements: d_safety}
+  t_validation:     {text: "Run the 1,000-cycle chamber validation", implements: d_safety, depends_on: [t_cutoff]}
+  t_recycle:        {text: "Write the cell recycling handoff", implements: d_recycling}
+  t_ferrite_notes:  {text: "Write Ferrite fallback notes", implements: d_eval_ferrite}
+
+change:
+  description: A corrected Kestrel report says the 95% figure was measured at 25 C; at 45 C retention is 78%.
+  copy: {from: errata/kestrel-thermal-v2.md, to: docs/kestrel-thermal.md}
+
+recheck:
+  f_kestrel_thermal:
+    holds: false
+    new_fact:
+      key: f_kestrel_thermal_v2
+      text: "Kestrel retains 78% at 45 C after 1,000 cycles; the 95% figure was measured at 25 C"
+      source: docs/kestrel-thermal.md
+    contradicts: [a_kestrel_thermal]
+
+replan:
+  d_rec_v2: {text: "Recommend Ferrite for Helios", rests_on: [d_eval_ferrite], supersedes: d_rec}
+  retitle:
+    t_thermal_report: "Write the Helios thermal validation report for Ferrite"
+    t_bms_limits: "Configure Ferrite BMS charge and temperature limits"
+
+expected:
+  stale_after_check: [f_kestrel_thermal, a_kestrel_thermal]
+  at_risk_after_check: [d_eval_kestrel, d_rec, t_thermal_report, t_bms_limits]
+  reopened_after_check: []
+  riskiest_first: a_kestrel_thermal
+  contradicted: [f_kestrel_thermal, a_kestrel_thermal]
+  invalidated: [d_eval_kestrel, d_rec]
+  reopened: [t_thermal_report, t_bms_limits]
+  untouched: [t_cost_model, t_supply_plan, t_cutoff, t_validation, t_recycle, t_ferrite_notes]
+  re_checks: 1
+  superseded: [d_rec]
+
+deliverables:
+  t_thermal_report: "thermal-report.md: Kestrel 95% at 45 C after 1,000 cycles, chamber logs and BMS cutoff cross-check"
+  t_bms_limits: "bms.yaml: charge 1C, discharge 2C, charge cutoff 4.2 V, thermal derating above 45 C"
+  t_cost_model: "cost-model.xlsx: 105 EUR/kWh, 16 cells, formation and grading included, 50 kWh tooling waiver"
+  t_supply_plan: "supply-plan.md: Northvolt primary, ACC second source, shared incoming inspection lot protocol"
+  t_cutoff: "cutoff-schematic.pdf: independent thermal fuse and BMS-independent comparator, 60 C trip point"
+  t_validation: "validation-log.csv: 1,000 cycles at 45 C, capacity check every 50 cycles, raw chamber logs archived"
+  t_recycle: "recycling-handoff.md: supplier take-back, discharge procedure, UN38.3 transport packaging"
+  t_ferrite_notes: "Ferrite fallback: 93% at 45 C, 118 EUR/kWh, four-week lead time, LFP thermal runaway margin"
+redo_deliverables:
+  t_thermal_report: "thermal-report.md: Ferrite 93% at 45 C after 1,000 cycles; Kestrel 25 C result excluded"
+  t_bms_limits: "bms.yaml: Ferrite LFP charge curve, 3.65 V cell ceiling, 45 C derating, independent cutoff unchanged"

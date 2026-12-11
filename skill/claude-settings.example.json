@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "plumbline": {
+      "command": "plumbline",
+      "args": ["--store", ".plumbline/memory.rl", "serve-mcp"]
+    }
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/.plumbline/session-start.sh\"" }
+        ]
+      }
+    ]
+  }
+}

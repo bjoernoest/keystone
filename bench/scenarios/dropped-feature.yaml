@@ -1,0 +1,25 @@
+base: ../../demo/scenario.yaml
+name: dropped-feature
+description: The fallback vendor drops deep path queries; only the fallback work is affected.
+change:
+  description: Graphly 4.0 limits path queries to 3 hops and removes its GraphQL endpoint.
+  copy: {from: changes/graphly-features-v2.md, to: docs/graphly/features.md}
+recheck:
+  f_graphly_features:
+    holds: false
+    new_fact: {key: f_graphly_features_v2, text: "Graphly 4.0 limits path queries to 3 hops and has no GraphQL endpoint", source: docs/graphly/features.md}
+    contradicts: [a_graphly_graph]
+replan:
+  d_eval_graphly_v2: {text: "No fallback candidate: Graphly fails the 6-hop requirement", rests_on: [d_rec], supersedes: d_eval_graphly}
+  retitle:
+    t_graphly_notes: "Record why Graphly was dropped as the fallback"
+truly_affected: [t_graphly_notes]                 # hand-labelled: only the fallback notes used Graphly's features
+expected:
+  stale_after_check: [f_graphly_features, a_graphly_graph]
+  at_risk_after_check: [d_eval_graphly, t_graphly_notes]
+  contradicted: [f_graphly_features, a_graphly_graph]
+  invalidated: [d_eval_graphly]
+  reopened: [t_graphly_notes]
+  untouched: [t_dbx_deploy, t_dbx_schema, t_k8s_ns, t_backup, t_gql_schema, t_api_auth, t_colstore_notes]
+  re_checks: 1
+  superseded: [d_eval_graphly]
