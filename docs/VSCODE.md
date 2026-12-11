@@ -1,7 +1,6 @@
 # Plumbline in VS Code
 
-Plumbline is an MCP server, so it works with any VS Code agent that supports MCP: agent in agent mode (any
-MCP-capable extension). There is no Plumbline extension.
+Plumbline is an MCP server, so it works with any VS Code agent that supports MCP, in agent mode. There is no Plumbline extension.
 
 > Status: the config follows VS Code's documented `mcp.json` format, but it has not been tested
 > against a live VS Code in this repository. If something differs in your VS Code version, the
