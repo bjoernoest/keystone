@@ -413,11 +413,12 @@ def keystones(
     target_ids = list(targets) if targets is not None else [n["id"] for n in all_nodes
                                                            if n["kind"] in policy.target_kinds]
     target_key = tuple(target_ids)
-    cache_key = ("keystones", target_key, tuple(candidates or ()), _policy_key(policy),
-                 graph.analysis_fingerprint(), max_candidates)
+    candidates = None if candidates is None else tuple(candidates)
+    cache_key = ("keystones", target_key, candidates, _policy_key(policy),
+                 graph.analysis_fingerprint(), max_candidates, limit)
     cached = graph.cache(cache_key)
     if isinstance(cached, list):
-        return cached
+        return list(cached)
     if candidates is not None:
         candidate_ids = list(candidates)
     else:
@@ -446,7 +447,7 @@ def keystones(
     results.sort(key=lambda r: (-r.support_lost, -r.targets_affected, id_key(r.node)))
     results = results[:limit]
     graph.cache_put(cache_key, results)
-    return results
+    return list(results)
 
 
 def blast_radius_dict(graph: EvidenceGraph, changed: str, **kw: Any) -> dict:
