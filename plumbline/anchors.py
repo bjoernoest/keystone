@@ -91,7 +91,7 @@ def nearest(quote: str, text: str) -> str | None:
     """The passage that most resembles a quote that is gone. Shown to whoever re-checks, never matched."""
     q, words = quote.split(), text.split()[:_NEAREST_WORDS]
     m = difflib.SequenceMatcher(None, q, words, autojunk=False).find_longest_match()
-    if m.size < min(3, len(q)):
+    if m.size < 3 and 2 * m.size < len(q):
         return None
     start = max(m.b - m.a, 0)
     return " ".join(words[start:start + len(q) + 3])
