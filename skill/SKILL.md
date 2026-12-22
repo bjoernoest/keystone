@@ -21,7 +21,9 @@ outdated memory.
 Call `remember(text, files=[...])` with the files it came from. Prefer one fact
 per call, phrased so it can be checked against the file. Use `user=[...]` for
 things the user told you and `derived_from=[...]` for conclusions built on other
-memories. A fact without a source can never be flagged as stale.
+memories. A fact without a source can never be flagged as stale. If a page only
+repeats something published elsewhere, pass `origin` (its DOI, URL or name), so that copies
+are not counted as independent evidence.
 
 ## Before answering from memory
 

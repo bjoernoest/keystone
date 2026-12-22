@@ -9,10 +9,10 @@ weak one, which Plumbline already knows how to surface and block on.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from urllib.parse import urlparse
 
 from .analytics import Policy, independent_support
 from .graph import EvidenceGraph
+from .origins import UNKNOWN, assign_origins
 
 NODE_LABELS = ("Source", "Fact", "Assumption", "Decision", "Task")
 DEAD = ("stale", "contradicted", "superseded", "invalid")
@@ -27,8 +27,8 @@ SEVERITY_ORDER = {"unsupported": 0, "eroded": 1, "echo": 2, "thin": 3}
 def ingest_plumbline(path: str, surviving: bool = False, into: EvidenceGraph | None = None) -> EvidenceGraph:
     """Rebuild a Plumbline store as an evidence graph.
 
-    URL sources on one host share an ``Origin``, so five pages of one vendor's docs count
-    as one line. With ``surviving`` set, evidence that Plumbline has marked stale,
+    Sources that come from one place share an ``Origin`` and count as one line: five pages of one
+    vendor's docs, or five sites carrying one press release (see ``keystone.origins``). With ``surviving`` set, evidence that Plumbline has marked stale,
     contradicted, superseded or invalid is left out, which answers "what support is left now".
     """
     src = EvidenceGraph(path, read_only=True)
@@ -43,25 +43,24 @@ def ingest_plumbline(path: str, surviving: bool = False, into: EvidenceGraph | N
     for r in rows:
         if r["label"] in NODE_LABELS:
             kept[r["id"]] = {"label": r["label"], **r["p"]}
-    origins: set[str] = set()
+    origin_of = assign_origins({i: n for i, n in kept.items() if n["label"] == "Source"})
+    for origin in sorted(set(origin_of.values()), key=lambda o: o.id):
+        if origin.id not in {n["id"] for n in out.nodes()}:
+            out.add_node(origin.id, "Origin", text=origin.label, basis=origin.basis)
     for nid, n in kept.items():
         props = {"status": n.get("status", "valid"), "plumbline": n["label"]}
         if n["label"] == "Source":
             props["text"] = f"{n.get('kind', 'source')}: {n.get('ref', nid)}"
             props["skind"] = n.get("kind")
-            host = urlparse(str(n.get("ref"))).hostname if n.get("kind") == "url" else None
-            if host:
-                oid = f"origin:{host}"
-                if oid not in origins:
-                    out.add_node(oid, "Origin", text=host)
-                    origins.add(oid)
+            if n.get("hash"):
+                props["hash"] = n["hash"]
         else:
             props["text"] = n.get("text", nid)
             if n.get("confidence") is not None:
                 props["confidence"] = n["confidence"]
         out.add_node(nid, n["label"], **props)
-        if n["label"] == "Source" and host:
-            out.add_edge(nid, "DERIVES_FROM", f"origin:{host}")
+        if nid in origin_of:
+            out.add_edge(nid, "DERIVES_FROM", origin_of[nid].id)
     for e in edges:
         rel = SUPPORT.get(e["rel"])
         if rel is None or e["src"] not in kept or e["dst"] not in kept:
@@ -85,6 +84,8 @@ class Signal:
     exposure: int
     dependents: list[str] = field(default_factory=list)
     blocks: list[str] = field(default_factory=list)
+    unknown_origin: int = 0  # surviving sources whose origin could not be determined
+    evidence: dict[str, str | None] = field(default_factory=dict)  # every declared source -> content hash
 
     def message(self) -> str:
         why = {
@@ -95,14 +96,17 @@ class Signal:
         }[self.severity]
         roots = f" Sources: {', '.join(self.roots)}." if self.roots else ""
         rides = f" {self.exposure} decision(s)/task(s) rest on it." if self.exposure else ""
-        return (f"[keystone] {self.node} {why}.{roots}{rides} "
+        unknown = (f" The origin of {self.unknown_origin} source(s) is unknown, so they count as one line at most; "
+                   "declare it if you know it." if self.unknown_origin else "")
+        return (f"[keystone] {self.node} {why}.{roots}{unknown}{rides} "
                 "Find a source independent of those roots, or verify it.")
 
     def as_dict(self) -> dict:
         return {"node": self.node, "kind": self.label, "text": self.text, "severity": self.severity,
                 "independent_lines": self.lines, "independent_lines_declared": self.lines_declared,
                 "citations": self.citations, "roots": self.roots, "exposure": self.exposure,
-                "dependents": self.dependents, "blocks": self.blocks, "message": self.message()}
+                "dependents": self.dependents, "blocks": self.blocks,
+                "unknown_origin": self.unknown_origin, "evidence": self.evidence, "message": self.message()}
 
 
 def weak_support(path: str, min_lines: int = 2) -> list[Signal]:
@@ -127,10 +131,15 @@ def weak_support(path: str, min_lines: int = 2) -> list[Signal]:
                 sev = "thin"
             down = sorted(full.downstream([n["id"]], "SUPPORTED_BY|DEPENDS_ON"))
             by_id = {m["id"]: m for m in full.nodes()}
+            declared_up = full.python_upstream([n["id"]], "SUPPORTED_BY")
+            evidence = {i: by_id[i].get("hash") for i in sorted(declared_up) if by_id[i]["kind"] == "Source"}
+            live_up = live.python_upstream([n["id"]], "SUPPORTED_BY")
+            unknown = sum(1 for e in live.edges("DERIVES_FROM")
+                          if e["src"] in live_up and e["dst"] == f"origin:{UNKNOWN}")
             deps = [d for d in down if by_id[d]["kind"] in ("Decision", "Task")]
             tasks = [d for d in deps if by_id[d]["kind"] == "Task" and by_id[d].get("status") != "done"]
             out.append(Signal(n["id"], n["kind"], n.get("text", ""), sev, now.lines, declared,
-                              now.citation_count, now.roots, len(deps), deps, tasks))
+                              now.citation_count, now.roots, len(deps), deps, tasks, unknown, evidence))
         out.sort(key=lambda s: (SEVERITY_ORDER[s.severity], -s.exposure, s.node))
         return out
     finally:
