@@ -16,9 +16,9 @@ relevant notes are still right, to count false refusals. Hidden tests decide whe
 
 ```bash
 pip install anthropic -e '.[dev]' -e keystone-project
-python bench/gate/run.py --agent scripted                          # no key needed: checks the benchmark itself
-python bench/gate/run.py --repeat 1 --price 3 15                   # 30 real runs; --price is US$ per million tokens in/out
-python bench/gate/run.py --repeat 10 --jobs 4 --price 3 15         # continues from the runs you have
+python bench/gate/gate_bench.py --agent scripted                          # no key needed: checks the benchmark itself
+python bench/gate/gate_bench.py --repeat 1 --price 3 15                   # 30 real runs; --price is US$ per million tokens in/out
+python bench/gate/gate_bench.py --repeat 10 --jobs 4 --price 3 15         # continues from the runs you have
 ```
 
 Put your access in `.env` in the repository root:

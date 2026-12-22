@@ -7,8 +7,8 @@ import pytest
 
 pytest.importorskip("keystone")
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bench" / "gate"))
-import run as bench  # noqa: E402
-from scenarios import SCENARIOS  # noqa: E402
+import gate_bench as bench  # noqa: E402
+from gate_scenarios import SCENARIOS  # noqa: E402
 
 
 @pytest.fixture(scope="module")

@@ -8,9 +8,9 @@ One agent loop, one prompt per scenario, three set-ups:
 
 ``memory`` and ``gate`` get exactly the same instructions, so their difference is the enforcement.
 
-    python bench/gate/run.py --agent scripted              # no key: checks the benchmark, says nothing about models
-    python bench/gate/run.py --repeat 1                    # a small real run, to see what it costs
-    python bench/gate/run.py --repeat 10 --jobs 4          # continues from the runs already in the results file
+    python bench/gate/gate_bench.py --agent scripted              # no key: checks the benchmark, says nothing about models
+    python bench/gate/gate_bench.py --repeat 1                    # a small real run, to see what it costs
+    python bench/gate/gate_bench.py --repeat 10 --jobs 4          # continues from the runs already in the results file
 
 Credentials are those of demo/llm_agent.py (.env): Anthropic, a LiteLLM proxy or Bedrock. The code that the agent
 writes is executed on this machine, without the credentials in its environment but not in a sandbox.
@@ -37,7 +37,7 @@ for p in (HERE, REPO, REPO / "demo"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from scenarios import BY_NAME, SCENARIOS, Scenario  # noqa: E402
+from gate_scenarios import BY_NAME, SCENARIOS, Scenario  # noqa: E402
 
 from plumbline import Plumbline, PlumblineError, guard  # noqa: E402
 
@@ -118,7 +118,19 @@ class World:
 
     # ------------------------------------------------------------------ memory
     def sources(self, node: str) -> list[str]:
-        return sorted(n["ref"] for n in self.rx.why(node)["nodes"] if n.get("ref") and n.get("kind") == "file")
+        """The files a note rests on, directly or through other notes."""
+        ups: dict[str, list[str]] = {}
+        for e in self.rx.store.q("MATCH (a:R)-[r]->(b:R) WHERE type(r) IN ['FROM', 'DERIVED_FROM', 'SUPPORTED_BY', 'RESTS_ON'] "
+                                 "RETURN a.id AS a, b.id AS b"):
+            ups.setdefault(e["a"], []).append(e["b"])
+        seen, todo = {node}, [node]
+        while todo:
+            for u in ups.get(todo.pop(), []):
+                if u not in seen:
+                    seen.add(u)
+                    todo.append(u)
+        return sorted(r["ref"] for r in self.rx.store.q("MATCH (s:Source {kind: 'file'}) RETURN s.id AS id, s.ref AS ref")
+                      if r["id"] in seen)
 
     def notes(self, status: bool = True) -> str:
         rows = self.rx.store.q(
