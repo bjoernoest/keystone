@@ -142,3 +142,23 @@ def test_signal_carries_the_hash_of_every_declared_source(tmp_path):
     sw.close()
     after = {s.node: s for s in weak_support(path)}[ids["solid"]].evidence
     assert set(before) == set(after) and len(before) == 2 and before != after
+
+
+def test_edit_outside_the_quoted_part_does_not_change_the_evidence(tmp_path):
+    (tmp_path / "a.md").write_text("The sky is blue. Grass is green.")
+    path = str(tmp_path / "q.rl")
+    sw = Plumbline(path, root=tmp_path)
+    a = sw.assume("blue", [sw.remember("sky", [file("a.md", quote="The sky is blue")])])
+    sw.close()
+
+    def after(text):
+        (tmp_path / "a.md").write_text(text)
+        sw = Plumbline(path, root=tmp_path)
+        sw.check()
+        sw.close()
+        return {s.node: s for s in weak_support(path)}[a]
+
+    first = after("The sky is blue. Grass is green.")
+    second = after("The sky is blue. Grass is brown.")
+    assert first.evidence == second.evidence and second.severity == "thin"
+    assert after("The sky is grey.").evidence != first.evidence
