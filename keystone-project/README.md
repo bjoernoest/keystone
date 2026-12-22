@@ -222,7 +222,7 @@ the test subject. Tests verify both corpora end to end.
 
 ## Submission
 
-[SUBMISSION.md](SUBMISSION.md) contains the project description, Relate capabilities, the
+[SUBMISSION.md](../SUBMISSION.md) contains the project description, Relate capabilities, the
 Relate/NetworkX division, uncertainty model, AI-assisted development disclosure, and judge setup.
 
 ## Tests
