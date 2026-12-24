@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keystone — evidence structure</title>
+<style>
+  :root {
+    --bg: #0b1020; --panel: #121a2e; --ink: #e8edf7; --muted: #93a1bd;
+    --green: #3ddc97; --amber: #f6c85f; --red: #ff6b6b; --blue: #64b5ff;
+    --purple: #b39dff; --grey: #34405a; --line: #5c6f95;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+  header { padding: 18px 24px 10px; border-bottom: 1px solid #223052; }
+  h1 { font-size: 21px; margin: 0 0 4px; letter-spacing: .2px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  nav { display: flex; gap: 8px; padding: 12px 24px 0; flex-wrap: wrap; }
+  nav button { background: var(--panel); color: var(--muted); border: 1px solid #263657;
+    border-radius: 8px; padding: 8px 14px; cursor: pointer; font: inherit; }
+  nav button.active { color: var(--ink); border-color: var(--blue); background: #182642; }
+  main { padding: 16px 24px 28px; }
+  .cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .card { background: var(--panel); border: 1px solid #243353; border-radius: 10px; padding: 10px 14px; min-width: 150px; }
+  .card .big { font-size: 26px; font-weight: 700; }
+  .card .label { color: var(--muted); font-size: 12px; }
+  .card.warn .big { color: var(--amber); }
+  .card.bad .big { color: var(--red); }
+  .card.good .big { color: var(--green); }
+  #canvas { width: 100%; height: auto; background: #0d1428; border: 1px solid #223052; border-radius: 12px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin: 12px 0; flex-wrap: wrap; }
+  .toolbar button { background: #1a2a49; color: var(--ink); border: 1px solid #31456c; border-radius: 8px;
+    padding: 8px 14px; cursor: pointer; font: inherit; }
+  .toolbar button:hover { border-color: var(--blue); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+  .panel { background: var(--panel); border: 1px solid #243353; border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
+  .panel h3 { margin: 0 0 8px; font-size: 14px; }
+  .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); }
+  .path b { color: var(--ink); font-weight: 500; }
+  .node { transition: opacity .45s, filter .45s; cursor: default; }
+  .edge { transition: opacity .45s, stroke .45s, stroke-width .45s; }
+  .dim { opacity: .12; }
+  .removed { opacity: .15; filter: grayscale(1); }
+  .removed text { text-decoration: line-through; }
+  .pulse { animation: pulse 1.4s infinite; }
+  @keyframes pulse { 0%,100% { filter: drop-shadow(0 0 2px #ff6b6b); } 50% { filter: drop-shadow(0 0 12px #ff6b6b); } }
+  .honesty { color: var(--muted); font-size: 12px; margin-top: 14px; max-width: 900px; }
+  .order { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; }
+  .order span { background: #1a2a49; border: 1px solid #31456c; border-radius: 6px; padding: 4px 8px; }
+  .order i { color: var(--muted); font-style: normal; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Keystone — evidence structure</h1>
+  <div class="sub">Five citations can be one line of evidence. Computed from graph structure, not an LLM.</div>
+</header>
+<nav>
+  <button data-scene="echo" class="active">1 · Echo chamber</button>
+  <button data-scene="keystone">2 · Keystone</button>
+  <button data-scene="blast">3 · Blast radius</button>
+  <button data-scene="exresearch">4 · Example: research</button>
+  <button data-scene="excode">5 · Example: code</button>
+  <button data-scene="blastex">6 · Blast radius explorer</button>
+  <button data-scene="bridge" id="bridge-tab">7 · Plumbline → Keystone</button>
+</nav>
+<main>
+  <div class="cards" id="cards"></div>
+  <div class="toolbar" id="toolbar"></div>
+  <svg id="canvas" viewBox="0 0 1100 520" preserveAspectRatio="xMidYMid meet"></svg>
+  <div class="legend" id="legend"></div>
+  <div class="panel" id="detail"></div>
+  <div class="honesty" id="honesty"></div>
+</main>
+<script id="data" type="application/json">__KEYSTONE_DATA__</script>
+<script>
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const NS = 'http://www.w3.org/2000/svg';
+const KIND_COLOR = { Claim:'#b39dff', Paper:'#64b5ff', Dataset:'#3ddc97', Method:'#f6c85f',
+  Function:'#64b5ff', PackageVersion:'#ff6b6b', EntryPoint:'#3ddc97', Test:'#3ddc97',
+  Module:'#64b5ff', Source:'#64b5ff', Unknown:'#ff6b6b',
+  Origin:'#f6c85f', Fact:'#64b5ff', Assumption:'#b39dff', Decision:'#3ddc97', Task:'#93a1bd' };
+const MEMORY_KINDS = ['Source','Origin','Fact','Assumption','Decision','Task'];
+const REL_COLOR = { SUPPORTED_BY:'#3ddc97', DERIVES_FROM:'#5c6f95', USES:'#64b5ff',
+  CALLS:'#f6c85f', DEPENDS_ON:'#ff6b6b', TESTS:'#3ddc97', UNKNOWN_CALL:'#ff6b6b' };
+let scene = 'echo';
+let showIndependent = false;
+let removed = false;
+let exClaim = 'C1';
+let blastPkg = 'pkg:httpcore';
+let bridgeAfter = false;
+
+function el(name, attrs, parent) {
+  const e = document.createElementNS(NS, name);
+  for (const [k,v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function label(n) { return n.name || n.text || n.ref || n.id; }
+function short(s, n=22) { s = String(s); return s.length > n ? s.slice(0,n-1)+'…' : s; }
+
+// Layered layout: roots left, dependents right. Edges point dependent -> dependency,
+// so we reverse them for layout.
+function layout(graph) {
+  const nodes = graph.nodes.map(n => ({...n}));
+  const ids = new Set(nodes.map(n => n.id));
+  const forward = {}, reverse = {};
+  nodes.forEach(n => { forward[n.id] = []; reverse[n.id] = []; });
+  graph.edges.forEach(e => {
+    if (!ids.has(e.src) || !ids.has(e.dst)) return;
+    forward[e.dst].push(e.src); reverse[e.src].push(e.dst);
+  });
+  const layer = {};
+  const visiting = new Set();
+  function depth(id) {
+    if (layer[id] !== undefined) return layer[id];
+    if (visiting.has(id)) return 0; // cycle guard
+    visiting.add(id);
+    const preds = reverse[id] || [];
+    const d = preds.length ? Math.max(...preds.map(p => depth(p) + 1)) : 0;
+    visiting.delete(id);
+    layer[id] = d;
+    return d;
+  }
+  nodes.forEach(n => depth(n.id));
+  // Pull dependency-free nodes next to their first dependent so edges do not span the page.
+  nodes.forEach(n => {
+    if ((reverse[n.id] || []).length) return;
+    const users = (forward[n.id] || []).map(u => layer[u]);
+    if (users.length) layer[n.id] = Math.max(0, Math.min(...users) - 1);
+  });
+  const maxLayer = Math.max(0, ...Object.values(layer));
+  const groups = {};
+  nodes.forEach(n => { (groups[layer[n.id]] ||= []).push(n); });
+  const neighbours = {};
+  nodes.forEach(n => { neighbours[n.id] = [...(forward[n.id] || []), ...(reverse[n.id] || [])]; });
+  // Barycentre sweeps over all neighbours (edges can span layers) to cut crossings.
+  const rank = {};
+  const reindex = () => Object.values(groups).forEach(g => g.forEach((n, i) => rank[n.id] = (i + 0.5) / g.length));
+  reindex();
+  for (let pass = 0; pass < 8; pass++) {
+    const order = pass % 2 ? [...Array(maxLayer + 1).keys()].reverse() : [...Array(maxLayer + 1).keys()];
+    order.forEach(l => {
+      const g = groups[l] || [];
+      const bary = n => {
+        const nb = neighbours[n.id].filter(x => rank[x] !== undefined);
+        return nb.length ? nb.reduce((t, x) => t + rank[x], 0) / nb.length : rank[n.id];
+      };
+      const key = {}; g.forEach(n => key[n.id] = bary(n));
+      g.sort((x, y) => key[x.id] - key[y.id] || (x.id < y.id ? -1 : 1));
+      g.forEach((n, i) => rank[n.id] = (i + 0.5) / g.length);
+    });
+  }
+  const colW = 215, left = 95, right = 95, top = 30, bottom = 30;
+  const W = Math.max(1100, maxLayer * colW + left + right);
+  const H = Math.max(520, Math.max(...Object.values(groups).map(g => g.length)) * 46 + top + bottom);
+  const xstep = maxLayer ? (W-left-right)/maxLayer : 0;
+  const positioned = {};
+  for (let l = 0; l <= maxLayer; l++) {
+    const g = groups[l] || [];
+    const ystep = (H-top-bottom) / Math.max(g.length, 1);
+    g.forEach((n,i) => {
+      positioned[n.id] = {...n, x: left + l*xstep, y: top + ystep*(i+0.5), layer: l};
+    });
+  }
+  return { W, H, nodes: Object.values(positioned), edges: graph.edges.filter(e => positioned[e.src] && positioned[e.dst]), positioned };
+}
+
+function draw(graph, opts) {
+  opts = opts || {};
+  const svg = document.getElementById('canvas');
+  svg.innerHTML = '';
+  const L = layout(graph);
+  svg.setAttribute('viewBox', `0 0 ${L.W} ${L.H}`);
+  const byId = L.positioned;
+  const edgeEls = [];
+  const nodeEls = {};
+  const highlightEdges = opts.highlightEdges || new Set();
+  const highlightNodes = opts.highlightNodes || new Set();
+  const fadedNodes = opts.fadedNodes || new Set();
+  const removedNodes = opts.removedNodes || new Set();
+  const changed = opts.changed;
+  L.edges.forEach((e,i) => {
+    const a = byId[e.src], b = byId[e.dst];
+    const key = e.src+'|'+e.rel+'|'+e.dst;
+    const active = highlightEdges.size === 0 || highlightEdges.has(key);
+    const dx = Math.max(35, (b.x-a.x)*0.5);
+    const path = el('path', {
+      d: `M ${a.x} ${a.y} C ${a.x+dx} ${a.y}, ${b.x-dx} ${b.y}, ${b.x} ${b.y}`,
+      fill: 'none', stroke: REL_COLOR[e.rel] || '#5c6f95',
+      'stroke-width': highlightEdges.has(key) ? 2.5 : 1.2,
+      'stroke-opacity': active ? (L.edges.length > 60 ? 0.45 : 0.85) : 0.16,
+      class: 'edge' + (highlightEdges.has(key) ? ' hot' : '')
+    }, svg);
+    edgeEls.push({el:path, key, src:e.src, dst:e.dst});
+  });
+  L.nodes.forEach(n => {
+    const g = el('g', {class:'node', transform:`translate(${n.x},${n.y})`}, svg);
+    const active = (!highlightNodes.size || highlightNodes.has(n.id)) && !fadedNodes.has(n.id);
+    const isRemoved = removedNodes.has(n.id);
+    if (isRemoved) g.classList.add('removed');
+    else if (!active) g.classList.add('dim');
+    const w = 150, h = 34;
+    el('title', {}, g).textContent = `${label(n)} (${n.kind})`;
+    const color = KIND_COLOR[n.kind] || '#93a1bd';
+    el('rect', {x:-w/2, y:-h/2, width:w, height:h, rx:8, fill:'#131e36',
+      stroke: changed === n.id ? '#ff6b6b' : color, 'stroke-width': changed === n.id ? 2.5 : 1.3}, g);
+    if (changed === n.id) g.classList.add('pulse');
+    const t = el('text', {x:0, y:1, 'text-anchor':'middle', fill:'#e8edf7', 'font-size':11.5,
+      'font-family':'ui-monospace, Menlo, monospace'}, g);
+    t.textContent = short(label(n), 26);
+    const k = el('text', {x:0, y:13, 'text-anchor':'middle', fill:color, 'font-size':8.5,
+      'font-family':'system-ui, sans-serif'}, g);
+    k.textContent = n.kind;
+    nodeEls[n.id] = g;
+  });
+  return {edgeEls, nodeEls, L};
+}
+
+function card(label, value, cls) {
+  return `<div class="card ${cls||''}"><div class="big">${value}</div><div class="label">${label}</div></div>`;
+}
+function pathStr(nodes) {
+  return nodes.map(n => `<b>${short(n,28)}</b>`).join(' → ');
+}
+
+function renderEcho() {
+  const d = DATA.echo;
+  document.getElementById('cards').innerHTML =
+    card('support edges', d.support_count) +
+    card('independent lines', d.independent_lines, 'warn') +
+    card('distinct roots', d.roots.length);
+  document.getElementById('toolbar').innerHTML =
+    `<button id="toggle">Show independent lines</button>` +
+    `<span class="sub">Click to see which paths actually count.</span>`;
+  document.getElementById('legend').innerHTML = legend();
+  const pathEdges = new Set();
+  d.paths.forEach(p => { for (let i=0;i<p.nodes.length-1;i++) pathEdges.add(p.nodes[i]+'|SUPPORTED_BY|'+p.nodes[i+1]); });
+  // DERIVES_FROM and USES can also be on a path; match by consecutive pair regardless of rel
+  const pairEdges = new Set(d.paths.flatMap(p => p.nodes.slice(0,-1).map((n,i) => n+'|'+p.nodes[i+1])));
+  const graph = d.graph;
+  const hl = showIndependent ? new Set(graph.edges.filter(e => pairEdges.has(e.src+'|'+e.dst)).map(e => e.src+'|'+e.rel+'|'+e.dst)) : new Set();
+  draw(graph, {highlightEdges: hl, highlightNodes: showIndependent ? new Set(d.paths.flatMap(p=>p.nodes)) : new Set()});
+  document.getElementById('detail').innerHTML = `<h3>What happened</h3>
+    <div class="path">${d.support_count} papers support C2, but ${d.support_count-2} of them reuse dataset H.
+    The independent roots are ${d.roots.map(r=>'<b>'+r+'</b>').join(', ')}.
+    A citation counter says ${d.support_count}; the graph says ${d.independent_lines}.</div>`;
+  document.getElementById('toggle').onclick = () => { showIndependent = !showIndependent;
+    document.getElementById('toggle').textContent = showIndependent ? 'Show all citations' : 'Show independent lines';
+    renderEcho(); };
+}
+
+function renderKeystone() {
+  const d = DATA.keystone;
+  document.getElementById('cards').innerHTML =
+    card('keystone node', d.node, 'bad') +
+    card('claims affected', d.targets_affected, 'warn') +
+    card('support lines lost', d.support_lost, 'bad');
+  document.getElementById('toolbar').innerHTML =
+    `<button id="remove">Remove ${d.node}</button>` +
+    `<span class="sub">Counterfactual: if this method is wrong, what collapses?</span>`;
+  document.getElementById('legend').innerHTML = legend();
+  const downstream = new Set([d.node]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    d.graph.edges.forEach(e => { if (downstream.has(e.dst) && !downstream.has(e.src)) { downstream.add(e.src); changed = true; } });
+  }
+  const affectedClaims = d.targets.filter(t => downstream.has(t));
+  draw(d.graph, {removedNodes: removed ? downstream : new Set(),
+    highlightNodes: removed ? new Set([...d.targets, d.node]) : new Set(),
+    fadedNodes: removed ? new Set([...downstream].filter(x => !d.targets.includes(x) && x !== d.node)) : new Set()});
+  const beforeAfter = d.targets.map(t => `<b>${t}</b>: ${d.before[t]} → ${removed ? d.after[t] : d.before[t]}`).join(' · ');
+  document.getElementById('detail').innerHTML = `<h3>Counterfactual</h3>
+    <div class="path">${d.text} (${d.node}) is load-bearing. ${removed ? 'Removed: dependent claims lose their support.' : 'Click to remove it.'}</div>
+    <div class="path" style="margin-top:8px">Independent lines — ${beforeAfter}</div>`;
+  document.getElementById('remove').onclick = () => { removed = !removed;
+    document.getElementById('remove').textContent = removed ? `Restore ${d.node}` : `Remove ${d.node}`;
+    renderKeystone(); };
+}
+
+function renderBlast() {
+  const d = DATA.blast;
+  const pathNodes = new Set(Object.values(d.paths).flatMap(p => p.nodes));
+  document.getElementById('cards').innerHTML =
+    card('changed package', d.changed, 'bad') +
+    card('must-affected', d.must_targets.length, 'warn') +
+    card('may-affected', d.may_targets.length) +
+    card('tests to rerun', d.must_targets.filter(t=>t.startsWith('test:')).length, 'good');
+  document.getElementById('toolbar').innerHTML =
+    `<span class="sub">Red = changed. Orange = reachable. Dimmed = not reached by the resolved model.</span>`;
+  document.getElementById('legend').innerHTML = legend();
+  const pathPairs = new Set(Object.values(d.paths).flatMap(p => p.nodes.slice(0,-1).map((n,i) => n+'|'+p.nodes[i+1])));
+  const pathEdges = new Set(d.graph.edges.filter(e => pathPairs.has(e.src+'|'+e.dst)).map(e => e.src+'|'+e.rel+'|'+e.dst));
+  draw(d.graph, {changed: d.changed, highlightNodes: pathNodes, highlightEdges: pathEdges});
+  const order = d.rerun_order.map(n=>`<span>${short(n,24)}</span>`).join('<i>→</i>');
+  document.getElementById('detail').innerHTML = `<h3>Rerun order</h3><div class="order">${order}</div>
+    <div class="path" style="margin-top:10px">Affected test: <b>${d.must_targets.find(t=>t.startsWith('test:'))||'none'}</b>.
+    Unaffected: parse_date is not reachable from httpcore.</div>`;
+}
+
+function renderExResearch() {
+  const d = DATA.example, c = d.claims[exClaim];
+  document.getElementById('cards').innerHTML =
+    card('papers/support edges', c.support_count) +
+    card('independent lines', c.independent_lines, 'warn') +
+    card('distinct roots', c.roots.length);
+  document.getElementById('toolbar').innerHTML =
+    Object.keys(d.claims).map(k => `<button data-claim="${k}"${k===exClaim?' class="active"':''}>${k}</button>`).join('') +
+    `<span class="sub">${c.text}</span>`;
+  document.getElementById('legend').innerHTML = legend();
+  const pairs = new Set(c.paths.flatMap(p => p.nodes.slice(0,-1).map((n,i) => n+'|'+p.nodes[i+1])));
+  const hl = new Set(d.research.edges.filter(e => pairs.has(e.src+'|'+e.dst)).map(e => e.src+'|'+e.rel+'|'+e.dst));
+  draw(d.research, {highlightEdges: hl, highlightNodes: new Set(c.paths.flatMap(p => p.nodes))});
+  const ks = d.keystones.map(k => `<div class="path"><b>${k.node}</b> ${short(k.text,40)} — removing it costs ${k.support_lost} line(s) across ${k.targets_affected} claim(s)</div>`).join('');
+  document.getElementById('detail').innerHTML = `<h3>${exClaim}: ${c.support_count} papers, ${c.independent_lines} independent lines</h3>
+    <div class="path">Roots: ${c.roots.map(r=>'<b>'+r+'</b>').join(', ')}</div>
+    <h3 style="margin-top:12px">Keystones across all claims</h3>${ks}`;
+  document.querySelectorAll('#toolbar button[data-claim]').forEach(b => b.onclick = () => { exClaim = b.dataset.claim; renderExResearch(); });
+}
+
+function renderExCode() {
+  const d = DATA.example, b = d.blast;
+  const pathNodes = new Set(Object.values(b.paths).flatMap(p => p.nodes));
+  document.getElementById('cards').innerHTML =
+    card('changed package', b.changed, 'bad') +
+    card('must-affected', b.must_targets.length, 'warn') +
+    card('may-affected', b.may_targets.length) +
+    card('unresolved calls', b.unresolved.length, b.unresolved.length ? 'bad' : 'good');
+  document.getElementById('toolbar').innerHTML =
+    `<span class="sub">Observed paths are must-affected; static-only paths are may-affected; dynamic dispatch is reported, never assumed safe.</span>`;
+  document.getElementById('legend').innerHTML = legend();
+  const pairs = new Set(Object.values(b.paths).flatMap(p => p.nodes.slice(0,-1).map((n,i) => n+'|'+p.nodes[i+1])));
+  const hl = new Set(d.code.edges.filter(e => pairs.has(e.src+'|'+e.dst)).map(e => e.src+'|'+e.rel+'|'+e.dst));
+  draw(d.code, {changed: b.changed, highlightNodes: pathNodes, highlightEdges: hl});
+  const order = b.rerun_order.map(n=>`<span>${short(n,24)}</span>`).join('<i>→</i>');
+  document.getElementById('detail').innerHTML = `<h3>Rerun order</h3><div class="order">${order}</div>
+    <div class="path" style="margin-top:10px">Must rerun: <b>${b.must_targets.join(', ')||'none'}</b>.
+    May be affected (static only): <b>${b.may_targets.join(', ')||'none'}</b>.
+    Unresolved: <b>${b.unresolved.map(u=>u.detail).join(', ')||'none'}</b>.
+    Not reached: test_load_survey, test_dose_response.</div>`;
+}
+
+function renderBlastEx() {
+  const d = DATA.blastex, r = d.results[blastPkg];
+  document.getElementById('cards').innerHTML =
+    card('changed package', r.name, 'bad') +
+    card('must rerun', r.must_targets.length, 'warn') +
+    card('may be affected', r.may_targets.length) +
+    card('tests not reached', d.tests.filter(t => !r.must_targets.includes(t) && !r.may_targets.includes(t)).length, 'good') +
+    card('unresolved calls', r.unresolved.length, r.unresolved.length ? 'bad' : 'good');
+  document.getElementById('toolbar').innerHTML =
+    Object.entries(d.results).map(([k,v]) => `<button data-pkg="${k}"${k===blastPkg?' class="active"':''}>${v.name}</button>`).join('') +
+    `<span class="sub">Pick a package that changed.</span>`;
+  document.getElementById('legend').innerHTML = legend();
+  const pathNodes = new Set(Object.values(r.paths).flatMap(p => p.nodes));
+  const pairs = new Set(Object.values(r.paths).flatMap(p => p.nodes.slice(0,-1).map((n,i) => n+'|'+p.nodes[i+1])));
+  const hl = new Set(d.graph.edges.filter(e => pairs.has(e.src+'|'+e.dst)).map(e => e.src+'|'+e.rel+'|'+e.dst));
+  draw(d.graph, {changed: blastPkg, highlightNodes: pathNodes, highlightEdges: hl});
+  const name = id => (d.graph.nodes.find(n => n.id === id) || {}).name || id;
+  const order = r.rerun_order.map(n=>`<span>${short(name(n),24)}</span>`).join('<i>→</i>');
+  const list = ids => ids.map(name).join(', ') || 'none';
+  document.getElementById('detail').innerHTML = `<h3>Rerun order</h3><div class="order">${order}</div>
+    <div class="path" style="margin-top:10px">Must rerun (observed path): <b>${list(r.must_targets)}</b></div>
+    <div class="path">May be affected (static path only): <b>${list(r.may_targets)}</b></div>
+    <div class="path">Unresolved dynamic calls: <b>${r.unresolved.map(u=>u.detail).join(', ') || 'none'}</b></div>
+    <div class="path">Not reached: <b>${list(d.tests.filter(t => !r.must_targets.includes(t) && !r.may_targets.includes(t)))}</b></div>`;
+  document.querySelectorAll('#toolbar button[data-pkg]').forEach(b => b.onclick = () => { blastPkg = b.dataset.pkg; renderBlastEx(); });
+}
+
+function legend(kinds) {
+  const hide = ['Origin','Fact','Assumption','Decision','Task'];
+  return Object.entries(KIND_COLOR).filter(([k]) => kinds ? kinds.includes(k) : !hide.includes(k)).map(([k,c]) => `<span><span class="dot" style="background:${c}"></span>${k}</span>`).join('');
+}
+function renderBridge() {
+  const d = DATA.bridge, v = bridgeAfter ? d.after : d.before;
+  const dead = new Set(v.graph.nodes.filter(n => ['stale','contradicted','invalid'].includes(n.status)).map(n => n.id));
+  const changedSrc = (v.graph.nodes.find(n => n.plumbline === 'Source' && String(n.text).endsWith(d.changed_source)) || {}).id;
+  const sev = {unsupported:'bad', eroded:'bad', echo:'warn', thin:'warn'};
+  document.getElementById('cards').innerHTML =
+    card('beliefs checked', v.graph.nodes.filter(n => n.plumbline === 'Assumption').length) +
+    card('weak support', v.signals.length, v.signals.length ? 'warn' : 'good') +
+    card('stale in Plumbline', dead.size, dead.size ? 'bad' : 'good') +
+    card('questions to file', v.signals.length, v.signals.length ? 'warn' : 'good');
+  document.getElementById('toolbar').innerHTML =
+    `<button data-after="0"${bridgeAfter?'':' class="active"'}>Before</button>` +
+    `<button data-after="1"${bridgeAfter?' class="active"':''}>After ${d.changed_source} changed</button>` +
+    `<span class="sub">Plumbline detects the change; Keystone counts the independent support that is left.</span>`;
+  document.getElementById('legend').innerHTML = legend(MEMORY_KINDS);
+  draw(v.graph, {changed: bridgeAfter ? changedSrc : undefined, fadedNodes: dead});
+  const rows = v.signals.map(s => `<div class="path"><b class="${sev[s.severity]}">${s.severity}</b> ${s.node}
+    — ${short(s.text, 70)}: <b>${s.independent_lines}</b> independent line(s) from ${s.citations} citation(s),
+    ${s.exposure} decision(s)/task(s) rest on it.</div>`).join('');
+  document.getElementById('detail').innerHTML = `<h3>Weak support (becomes a Plumbline question)</h3>${rows || '<div class="path">None.</div>'}
+    <div class="path" style="margin-top:10px">Three Graphly doc pages are one origin, so they are one line. After the source changes,
+    the belief that rested on it loses a line. <code>keystone weak store.rl --push</code> files each one as a question
+    in Plumbline; <code>--block</code> also blocks the tasks that rest on it.</div>`;
+  document.querySelectorAll('#toolbar button[data-after]').forEach(b => b.onclick = () => { bridgeAfter = b.dataset.after === '1'; renderBridge(); });
+}
+
+function render() {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.scene === scene));
+  if (scene === 'echo') renderEcho();
+  else if (scene === 'keystone') renderKeystone();
+  else if (scene === 'exresearch') renderExResearch();
+  else if (scene === 'excode') renderExCode();
+  else if (scene === 'blastex') renderBlastEx();
+  else if (scene === 'bridge') renderBridge();
+  else renderBlast();
+  document.getElementById('honesty').textContent = DATA.honesty;
+}
+if (!DATA.bridge) document.getElementById('bridge-tab').remove();
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { scene = b.dataset.scene; render(); });
+render();
+</script>
+</body>
+</html>

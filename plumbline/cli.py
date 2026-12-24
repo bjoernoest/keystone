@@ -42,7 +42,7 @@ def cmd_init(args, rx):
 
 
 def cmd_remember(args, rx):
-    sources = [rx.file(p) for p in args.from_] + [rx.url(u) for u in args.url] + \
+    sources = [rx.file(p, args.origin) for p in args.from_] + [rx.url(u, args.origin) for u in args.url] + \
         [rx.user(s) for s in args.user] + list(args.derived)
     fid = rx.remember(args.text, sources, args.agent, confidence=args.confidence)
     _print(args, {"id": fid}, f"Remembered {fid}: {args.text}")
@@ -329,6 +329,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--derived", action="append", default=[], metavar="FACT_ID")
     sp.add_argument("--agent")
     sp.add_argument("--confidence", type=float, help="how sure you are, 0 to 1")
+    sp.add_argument("--origin", help="where the files or URLs got it from: a DOI, URL or name")
     sp = add("recall", cmd_recall, "search memories")
     sp.add_argument("query")
     sp.add_argument("--limit", type=int, default=5)

@@ -440,14 +440,18 @@ class Plumbline:
         is recorded. That keeps a fact remembered after re-reading a changed source current,
         instead of having the next ``check()`` flag it as stale too.
         """
-        rows = self._q("MATCH (s:Source {kind: $k, ref: $r}) RETURN s.id AS id, s.hash AS hash",
-                       k=spec.kind, r=spec.ref)
+        rows = self._q("MATCH (s:Source {kind: $k, ref: $r}) RETURN s.id AS id, s.hash AS hash, "
+                       "s.sketch AS sketch", k=spec.kind, r=spec.ref)
         if not rows:
             h = src.hash_source(spec, self.root)
+            sketch = src.source_sketch(spec) if h else None
             return self._create("Source", {"kind": spec.kind, "ref": spec.ref, "hash": h,
-                                           "checked_at": self.clock() if h else None})
+                                           "checked_at": self.clock() if h else None,
+                                           **({"origin": spec.origin} if spec.origin else {}),
+                                           **({"sketch": sketch} if sketch else {})})
         sid, old_hash = rows[0]["id"], rows[0]["hash"]
         new = src.hash_source(spec, self.root)
+        self._describe_source(sid, spec, new, rows[0]["sketch"])
         if new is None or new == old_hash:
             return sid
         if old_hash is None:  # first successful fetch: baseline, not a change
@@ -456,6 +460,15 @@ class Plumbline:
             return sid
         self._source_changed(sid, new, "source_changed")
         return sid
+
+    def _describe_source(self, source_id: str, spec: SourceSpec, new_hash: str | None,
+                         sketch: str | None) -> None:
+        """Store a declared origin and the text sketch of a page that was just fetched."""
+        if spec.origin:
+            self._q("MATCH (n:R {id: $id}) SET n.origin = $o", id=source_id, o=spec.origin)
+        fetched = src.source_sketch(spec) if new_hash else sketch
+        if fetched != sketch:  # an unchanged page must not cause a write: the store may be read-only
+            self._q("MATCH (n:R {id: $id}) SET n.sketch = $s", id=source_id, s=fetched)
 
     def _source_changed(self, source_id: str, new_hash: str, event: str) -> tuple[list[str], list[str]]:
         """Record a source's new hash, mark the facts resting on the old content stale."""
@@ -500,6 +513,10 @@ class Plumbline:
             for row in (self._q("MATCH (f:Fact {text: $t}) WHERE f.status IN ['valid', 'unverified'] "
                                 "RETURN f.id AS id", t=text) if dedupe else []):
                 if self._fact_refs(row["id"]) == refs:
+                    for s in specs:
+                        if s.origin:  # an origin declared later still counts
+                            self._q("MATCH (n:Source {kind: $k, ref: $r}) SET n.origin = $o",
+                                    k=s.kind, r=s.ref, o=s.origin)
                     return row["id"]
             status = "valid" if any(s.hashed for s in specs) else "unverified"
             fid = self._create("Fact", {"text": text, "status": status, **({"by": agent} if agent else {}),
@@ -582,13 +599,15 @@ class Plumbline:
         with self.store.tx():
             sources = self._q(
                 "MATCH (s:Source) WHERE s.kind IN ['file', 'url'] RETURN s.id AS id, s.kind AS kind, "
-                "s.ref AS ref, s.hash AS hash ORDER BY s.created_at, s.id"
+                "s.ref AS ref, s.hash AS hash, s.sketch AS sketch ORDER BY s.created_at, s.id"
             )
             for s in sorted(sources, key=lambda s: id_key(s["id"])):
-                new = src.hash_source(SourceSpec(s["kind"], s["ref"]), self.root)
+                spec = SourceSpec(s["kind"], s["ref"])
+                new = src.hash_source(spec, self.root)
                 if new is None:        # page unreachable right now: unknown, not changed
                     report.setdefault("unreachable", []).append(s["id"])
                     continue
+                self._describe_source(s["id"], spec, new, s["sketch"])
                 if new == s["hash"]:
                     continue
                 if s["hash"] is None:  # first successful fetch: this is the baseline, not a change

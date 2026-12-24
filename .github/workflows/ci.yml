@@ -1,0 +1,40 @@
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.11"}
+          - {os: ubuntu-latest, python: "3.13"}
+          - {os: macos-latest, python: "3.12"}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e '.[dev]' -e './keystone-project[dev]' -e './foreman-project[dev]'
+      - name: Plumbline and demos
+        run: python -m pytest -v -o faulthandler_timeout=120
+      - name: Keystone
+        if: ${{ !cancelled() }}
+        working-directory: keystone-project
+        run: python -m pytest -q -o faulthandler_timeout=120
+      - name: Foreman
+        if: ${{ !cancelled() }}
+        working-directory: foreman-project
+        run: python -m pytest -q -o faulthandler_timeout=120
+      - name: Combined demo
+        if: ${{ !cancelled() }}
+        run: python demo/run_all.py

@@ -105,22 +105,25 @@ def build_server(rx: Plumbline) -> MCPServer:
         return fn
 
     # ------------------------------------------------------------------ memory
-    def sources_of(files, urls, user, derived_from) -> list:
-        return [rx.file(f) for f in files or []] + [rx.url(u) for u in urls or []] + \
+    def sources_of(files, urls, user, derived_from, origin=None) -> list:
+        return [rx.file(f, origin) for f in files or []] + [rx.url(u, origin) for u in urls or []] + \
             [rx.user(t) for t in user or []] + list(derived_from or [])
 
     @tool
     def remember(text: str, files: list[str] | None = None, urls: list[str] | None = None,
                  user: list[str] | None = None, derived_from: list[str] | None = None,
-                 agent: str | None = None, confidence: float | None = None) -> dict[str, Any]:
+                 agent: str | None = None, confidence: float | None = None,
+                 origin: str | None = None) -> dict[str, Any]:
         """Store a fact with the sources it rests on.
 
         files: paths relative to the project root; urls: http(s) pages; user: statements the user made;
         derived_from: ids of facts this one was inferred from. The same text from the same sources
         returns the existing fact. Pass your agent name so others can see who wrote it, and confidence
-        (0 to 1) when you are not sure.
+        (0 to 1) when you are not sure. If the files or urls only repeat something published elsewhere
+        (a press release, a paper), pass origin: its DOI, URL or name. Sources with one origin count as
+        one line of evidence.
         """
-        return {"id": rx.remember(text, sources_of(files, urls, user, derived_from), agent, confidence=confidence)}
+        return {"id": rx.remember(text, sources_of(files, urls, user, derived_from, origin), agent, confidence=confidence)}
 
     @tool
     def lesson(tried: str, outcome: str, files: list[str] | None = None, urls: list[str] | None = None,

@@ -54,7 +54,11 @@ call), and does not reach `test_parse_date`. Scene 6 of the viewer lets you pick
 ## Real inputs
 
 **Plumbline memory.** Keystone reads a Plumbline `.rl` file read-only and scores each belief by how many
-*independent* source lines support it (pages on one host count once).
+*independent* source lines support it. Sources count once when they share a declared origin, a DOI, arXiv id
+or repository owner, a publisher's domain, or largely the same text. Pages whose origin cannot be determined
+(forum posts, shared documents) count as one line together. Declare an origin with
+`plumbline remember ... --url <page> --origin <DOI, URL or name>`. Limit: reports of one event in different
+words are not recognised as one origin unless you declare it.
 
 ```bash
 keystone ingest-plumbline demo/plumbline-demo.rl --surviving   # graph of evidence that is still valid
