@@ -15,6 +15,7 @@ import tomllib
 from importlib import metadata
 from pathlib import Path
 
+from .code_index import CodeIndex
 from .graph import EvidenceGraph
 
 SKIP_DIRS = {".git", ".venv", "venv", "env", "node_modules", "__pycache__", "build", "dist",
@@ -313,6 +314,24 @@ def ingest_repo(root: str | Path, graph: EvidenceGraph | None = None, max_depth:
                     seen.add(req)
                     nxt.append(req)
         frontier = nxt
+
+    # Method calls (``rx.remember()``) need the class of ``rx``; the function index works that out. Calls it
+    # cannot settle become MAY_CALL edges: not part of the blast radius, but reported next to it.
+    at = {(p["path"], p["line"]): nid for nid, (kind, p) in nodes.items() if kind in ("Function", "Test")}
+    module_at = {p["path"]: nid for nid, (kind, p) in nodes.items() if kind == "Module"}
+    index = CodeIndex(root, cache=False)
+    direct = {(a, b) for a, rel, b, _ in edges if rel == "CALLS"}
+    for fid, uses in index.uses.items():
+        target = at.get((index.functions[fid].path, index.functions[fid].line))
+        for u in uses:
+            caller = index.functions.get(u.caller)
+            source = at.get((caller.path, caller.line)) if caller else module_at.get(u.path)
+            if not target or not source or u.kind != "call" or (source, target) in direct:
+                continue
+            edges.append((source, "CALLS" if u.certain else "MAY_CALL", target, f"line {u.line}"))
+            if u.certain:
+                direct.add((source, target))
+    edges = [e for e in edges if e[1] != "MAY_CALL" or (e[0], e[2]) not in direct]
 
     for nid, (kind, props) in nodes.items():
         g.add_node(nid, kind, **props)

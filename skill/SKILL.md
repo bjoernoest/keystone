@@ -50,6 +50,13 @@ If an edit is refused with "Plumbline blocked this edit", the message names the 
 Read them, call `verify` (or `decide(..., supersedes=...)` for an invalid decision), then retry. Never verify
 something you did not check, and do not write the file another way, such as through the shell.
 
+## Before writing a new function
+
+In a Python project with the `keystone` command, look first: `keystone find "round an invoice total"`. Use or extend what
+is there. Before changing or removing a function, run `keystone callers <name>` and look at the possible uses too: they are
+method calls whose class could not be worked out. If a message says that a function you just wrote looks like another one,
+compare the two. Keep both only for a reason, and tell the user what it is.
+
 ## Lessons, questions and handoffs
 
 - Before trying an approach, `recall(query, kinds=["Lesson"])`. When something fails, `lesson(tried, outcome,

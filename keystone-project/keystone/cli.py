@@ -40,6 +40,25 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--force", action="store_true", help="overwrite an existing store file")
     sp.set_defaults(fn=cmd_ingest_repo)
 
+    sp = sub.add_parser("find", help="is there already a function for this? searches names, docstrings and parameters")
+    sp.add_argument("query", nargs="+", help='what it should do, e.g. "round an invoice total"')
+    sp.add_argument("-n", type=int, default=8)
+    _index_options(sp)
+    sp.set_defaults(fn=cmd_find)
+
+    sp = sub.add_parser("callers", help="where a function is used, with the uses that could not be settled")
+    sp.add_argument("name", help="module.Class.method, or only the last part(s)")
+    _index_options(sp)
+    sp.set_defaults(fn=cmd_callers)
+
+    sp = sub.add_parser("duplicates", help="functions with the same or nearly the same body")
+    sp.add_argument("--min-size", type=int, default=20, help="ignore bodies with fewer syntax tokens")
+    _index_options(sp)
+    sp.set_defaults(fn=cmd_duplicates)
+
+    sp = sub.add_parser("hook", help="Claude Code PostToolUse hook: warn when a new function looks like an existing one")
+    sp.set_defaults(fn=cmd_hook)
+
     sp = sub.add_parser("ingest-plumbline", help="rebuild a Plumbline store as an evidence graph in --store")
     sp.add_argument("plumbline", help="path to the Plumbline .rl file")
     sp.add_argument("--surviving", action="store_true", help="leave out stale/contradicted evidence")
@@ -85,6 +104,80 @@ def main(argv: list[str] | None = None) -> int:
 
     args = p.parse_args(argv)
     return args.fn(args) or 0
+
+
+def _index_options(sp) -> None:
+    sp.add_argument("--root", default=".", help="the Python project (default: this folder)")
+    sp.add_argument("--tests", action="store_true", help="include test code")
+
+
+def _fn(f, **more) -> dict:
+    return {"id": f.id, "path": f.path, "line": f.line, "signature": f.signature, "doc": f.doc, **more}
+
+
+def _users(index, fid: str) -> str:
+    uses = index.callers(fid)
+    sure = len({u.caller for u in uses if u.certain})
+    maybe = len({u.caller for u in uses if not u.certain} - {u.caller for u in uses if u.certain})
+    return f"used in {sure} place{'' if sure == 1 else 's'}" + (f", maybe {maybe} more" if maybe else "")
+
+
+def _index(args):
+    from .code_index import CodeIndex
+    index = CodeIndex(args.root)
+    if index.unreadable:
+        print(f"not readable, so incomplete: {', '.join(index.unreadable[:5])}", file=sys.stderr)
+    return index
+
+
+def cmd_find(args):
+    index = _index(args)
+    found = index.find(" ".join(args.query), limit=args.n, tests=args.tests)
+    lines = []
+    for m in found:
+        f = m.function
+        lines += [f"{f.id}{f.signature}", f"    {f.place}  {_users(index, f.id)}" + (f"  {f.doc[:100]}" if f.doc else "")]
+    _print([_fn(m.function, score=m.score) for m in found],
+           "\n".join(lines) or "nothing found; the search compares words, so try other ones", args.json)
+
+
+def cmd_callers(args):
+    index = _index(args)
+    found = index.lookup(args.name)
+    if not found:
+        print(f"no function {args.name!r}; try: keystone find {args.name}", file=sys.stderr)
+        return 1
+    data, lines = [], []
+    for f in found:
+        uses = [u for u in index.callers(f.id) if args.tests or not (c := index.functions.get(u.caller)) or not c.test]
+        hidden = len(index.callers(f.id)) - len(uses)
+        data.append(_fn(f, uses=[vars(u) for u in uses], uses_in_tests=hidden))
+        lines.append(f"{f.id}{f.signature}  {f.place}")
+        for title, some in (("uses", [u for u in uses if u.certain]),
+                            ("possible uses (a method of this name on an object of unknown class)", [u for u in uses if not u.certain])):
+            if some:
+                lines += [f"  {title}: {len(some)}"] + [f"    {u.path}:{u.line}  {u.caller}" + (" (passed on, not called)" if u.kind == "reference" else "") for u in some]
+        if not uses:
+            lines.append("  no uses found; it can still be used from outside or through getattr")
+        if hidden:
+            lines.append(f"  and {hidden} in tests (--tests shows them)")
+    _print(data, "\n".join(lines), args.json)
+
+
+def cmd_duplicates(args):
+    index = _index(args)
+    groups = index.duplicates(args.min_size, tests=args.tests)
+    lines = []
+    for g in groups:
+        lines.append("identical:" if g["identical"] else "similar:")
+        lines += [f"    {f.id}  {f.place}  {_users(index, f.id)}" for f in g["functions"]]
+    _print([{**g, "functions": [_fn(f) for f in g["functions"]]} for g in groups],
+           "\n".join(lines) or "no duplicates found", args.json)
+
+
+def cmd_hook(args):
+    from .reuse_hook import main as hook
+    return hook()
 
 
 def cmd_demo(args):
@@ -197,8 +290,13 @@ def cmd_blast(args):
     g = _open(args)
     try:
         br = blast_radius(g, args.id, target_kinds=tuple(args.target_kind) or ("EntryPoint", "Test"))
-        _print(br.as_dict(), f"reachable: {', '.join(br.reachable)}\ntargets: {', '.join(br.targets)}\n"
-                             f"rerun: {' -> '.join(br.rerun_order)}", args.json)
+        hit = {args.id, *br.reachable}
+        maybe = sorted({e["src"] for e in g.edges("MAY_CALL") if e["dst"] in hit} - hit)
+        note = f"\nnot counted: {len(maybe)} more may call one of these through an object of unknown class: " \
+               f"{', '.join(maybe[:10])}{' ...' if len(maybe) > 10 else ''}" if maybe else ""
+        _print({**br.as_dict(), "may_also_call": maybe},
+               f"reachable: {', '.join(br.reachable)}\ntargets: {', '.join(br.targets)}\n"
+               f"rerun: {' -> '.join(br.rerun_order)}{note}", args.json)
     finally:
         g.close()
 
