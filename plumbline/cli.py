@@ -42,7 +42,13 @@ def cmd_init(args, rx):
 
 
 def cmd_remember(args, rx):
-    sources = [rx.file(p, args.origin) for p in args.from_] + [rx.url(u, args.origin) for u in args.url] + \
+    from . import PlumblineError
+    if (args.quote or args.symbol) and len(args.from_) + len(args.url) != 1:
+        raise PlumblineError("--quote and --symbol need exactly one --from or --url")
+    if args.symbol and args.url:
+        raise PlumblineError("--symbol needs a Python file")
+    sources = [rx.file(p, args.origin, args.quote, args.symbol) for p in args.from_] + \
+        [rx.url(u, args.origin, args.quote) for u in args.url] + \
         [rx.user(s) for s in args.user] + list(args.derived)
     fid = rx.remember(args.text, sources, args.agent, confidence=args.confidence)
     _print(args, {"id": fid}, f"Remembered {fid}: {args.text}")
@@ -82,6 +88,8 @@ def cmd_check(args, rx):
                 "Nothing was reopened.")
         if rep.get("unreachable"):
             text += f"\n{len(rep['unreachable'])} unreachable, left as they were: {', '.join(rep['unreachable'])}"
+        if rep.get("kept"):
+            text += f"\n  still valid: {', '.join(rep['kept'])} (the part they rest on did not change)"
     if stale:
         text += "\nStale memories (re-read the source, then `plumbline verify <id> --true/--false`):"
         for r in stale:
@@ -158,17 +166,33 @@ def cmd_riskiest(args, rx):
 
 
 def cmd_assume(args, rx):
-    aid = rx.assume(args.text, args.supported_by)
+    aid = rx.assume(args.text, args.supported_by, args.affects)
     _print(args, {"id": aid}, f"Assumption {aid}: {args.text}")
 
 
+def cmd_affects(args, rx):
+    res = rx.affects(args.id, args.files)
+    _print(args, res, f"Files that depend on {args.id}: {', '.join(res['affects']) or 'none'}")
+
+
+def cmd_guard(args, rx):
+    """List the files that must not be edited yet, and why."""
+    from .guard import blocks
+    found = blocks(rx)
+    lines = []
+    for b in found:
+        lines.append(f"{', '.join(b['files'])}  [{b['node']} {b['text']}]")
+        lines += [f"    {c['do']} {c['id']}: {c['text']} {c['why']}" for c in b["causes"]]
+    _print(args, {"blocks": found}, "\n".join(lines) or "No files are blocked.")
+
+
 def cmd_decide(args, rx):
-    did = rx.decide(args.text, args.rests_on, args.supersedes, args.rationale, args.alternatives)
+    did = rx.decide(args.text, args.rests_on, args.supersedes, args.rationale, args.alternatives, args.affects)
     _print(args, {"id": did}, f"Decision {did}: {args.text}")
 
 
 def cmd_add_task(args, rx):
-    tid = rx.add_task(args.text, args.implements, args.depends_on)
+    tid = rx.add_task(args.text, args.implements, args.depends_on, args.affects)
     _print(args, {"id": tid}, f"Task {tid}: {args.text}")
 
 
@@ -320,6 +344,10 @@ def build_parser() -> argparse.ArgumentParser:
         sp.set_defaults(fn=fn)
         return sp
 
+    def affects(sp):
+        sp.add_argument("--affects", action="append", metavar="PATH",
+                        help="a file or pattern that depends on it (repeatable); edits wait while it is weak")
+
     add("init", cmd_init, "create the store")
     sp = add("remember", cmd_remember, "store a fact with its sources")
     sp.add_argument("text")
@@ -330,6 +358,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--agent")
     sp.add_argument("--confidence", type=float, help="how sure you are, 0 to 1")
     sp.add_argument("--origin", help="where the files or URLs got it from: a DOI, URL or name")
+    sp.add_argument("--quote", help="the exact words the fact rests on; edits elsewhere do not make it stale")
+    sp.add_argument("--symbol", help="or the Python function, class or constant, e.g. Session.refresh")
     sp = add("recall", cmd_recall, "search memories")
     sp.add_argument("query")
     sp.add_argument("--limit", type=int, default=5)
@@ -358,6 +388,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("assume", cmd_assume, "record an assumption")
     sp.add_argument("text")
     sp.add_argument("--supported-by", nargs="*", default=[])
+    affects(sp)
+    sp = add("affects", cmd_affects, "say which files depend on a belief, decision or task")
+    sp.add_argument("id")
+    sp.add_argument("files", nargs="*", help="paths or patterns relative to the project root; none clears the list")
+    add("guard", cmd_guard, "list files that must not be edited until something is checked")
     sp = add("decide", cmd_decide, "record a decision")
     sp.add_argument("text")
     sp.add_argument("--rests-on", nargs="+", required=True)
@@ -365,10 +400,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--rationale", help="why this decision")
     sp.add_argument("--alternative", action="append", default=[], dest="alternatives",
                     help="something considered and rejected, with the reason (repeatable)")
+    affects(sp)
     sp = add("add-task", cmd_add_task, "add a task implementing a decision")
     sp.add_argument("text")
     sp.add_argument("--implements", required=True)
     sp.add_argument("--depends-on", nargs="*", default=[])
+    affects(sp)
     sp = add("contradict", cmd_contradict, "a fact contradicts an assumption")
     sp.add_argument("fact")
     sp.add_argument("assumption")
@@ -478,7 +515,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if getattr(args, "standalone", False):
         return args.fn(args) or 0
-    from . import PlumblineError
+    from . import PlumblineError, guard
 
     try:
         rx = _open(args)
@@ -489,7 +526,9 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_LOCKED
         raise
     try:
-        return args.fn(args, rx) or 0
+        code = args.fn(args, rx) or 0
+        guard.refresh(rx)
+        return code
     except PlumblineError as e:
         print(f"plumbline: {e}", file=sys.stderr)
         return 2

@@ -86,6 +86,7 @@ def script(tmp):
         ("decide", {"text": "Use eu-west", "rests_on": ["a-5"], "rationale": "data residency",
                     "alternatives": ["us-east: latency"]},
          lambda rx: {"id": rx.decide("Use eu-west", ["a-5"], None, "data residency", ["us-east: latency"])}),
+        ("affects", {"id": "t-8", "files": ["src/db/"]}, lambda rx: rx.affects("t-8", ["src/db/"])),
         ("forget", {"id": "f-3"}, lambda rx: rx.forget("f-3")),
         ("query", {"cypher": "MATCH (t:Task) RETURN t.id AS id, t.status AS s ORDER BY id"},
          lambda rx: {"rows": rx.store.read_query("MATCH (t:Task) RETURN t.id AS id, t.status AS s ORDER BY id")}),

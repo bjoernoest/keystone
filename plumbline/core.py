@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from . import anchors, guard
 from . import sources as src
 from .sources import SourceSpec
 from .store import Store
@@ -452,13 +453,15 @@ class Plumbline:
         sid, old_hash = rows[0]["id"], rows[0]["hash"]
         new = src.hash_source(spec, self.root)
         self._describe_source(sid, spec, new, rows[0]["sketch"])
+        plain = SourceSpec(spec.kind, spec.ref)
         if new is None or new == old_hash:
             return sid
         if old_hash is None:  # first successful fetch: baseline, not a change
             self._q("MATCH (n:R {id: $id}) SET n.hash = $h, n.checked_at = $t",
                     id=sid, h=new, t=self.clock())
+            self._stale_facts(sid, plain, new, "source_changed", anchored_only=True)
             return sid
-        self._source_changed(sid, new, "source_changed")
+        self._source_changed(sid, plain, new, "source_changed")
         return sid
 
     def _describe_source(self, source_id: str, spec: SourceSpec, new_hash: str | None,
@@ -470,12 +473,66 @@ class Plumbline:
         if fetched != sketch:  # an unchanged page must not cause a write: the store may be read-only
             self._q("MATCH (n:R {id: $id}) SET n.sketch = $s", id=source_id, s=fetched)
 
-    def _source_changed(self, source_id: str, new_hash: str, event: str) -> tuple[list[str], list[str]]:
-        """Record a source's new hash, mark the facts resting on the old content stale."""
+    def _anchor(self, fact_id: str, specs: list[SourceSpec]) -> None:
+        """Store what parts of its sources a fact rests on. A source also given without an anchor counts whole."""
+        by_source: dict[tuple[str, str], list[SourceSpec]] = {}
+        for s in specs:
+            by_source.setdefault((s.kind, s.ref), []).append(s)
+        for (kind, ref), group in by_source.items():
+            if not all(s.quote or s.symbol for s in group):
+                continue
+            if kind == "url":  # another page may have been fetched since
+                src.hash_source(group[0], self.root)
+            text = src.source_text(group[0], self.root)
+            if text is None and kind == "file":
+                raise PlumblineError(f"{ref}: cannot read the file to find the anchor in it")
+            try:
+                found = [anchors.create(*(("quote", s.quote) if s.quote else ("symbol", s.symbol)), text)
+                         for s in group]
+            except anchors.AnchorError as e:
+                raise PlumblineError(f"{ref}: {e}") from e
+            self._save_anchors(fact_id, self._q("MATCH (s:Source {kind: $k, ref: $r}) RETURN s.id AS id",
+                                                k=kind, r=ref)[0]["id"], found, found)
+
+    def _save_anchors(self, fact_id: str, source_id: str, stored: list[dict], seen: Any = None) -> None:
+        """``seen`` identifies what the source said at the last check; Keystone compares it over time."""
+        self._q("MATCH (:Fact {id: $f})-[r:FROM]->(:Source {id: $s}) SET r.anchors = $a", f=fact_id, s=source_id,
+                a=json.dumps(stored, sort_keys=True))
+        if seen is not None:
+            self._q("MATCH (:Fact {id: $f})-[r:FROM]->(:Source {id: $s}) SET r.seen = $h", f=fact_id, s=source_id,
+                    h=src.digest(json.dumps(seen, sort_keys=True), line_based=True))
+
+    def _source_changed(self, source_id: str, spec: SourceSpec, new_hash: str,
+                        event: str) -> tuple[list[str], list[str], list[str]]:
+        """Record a source's new hash, mark the facts resting on the old content stale.
+
+        Returns (stale, at_risk, kept); ``kept`` are the facts whose anchor still holds.
+        """
         self._set(source_id, "hash", new_hash, event, None, extra={"checked_at": self.clock()})
-        stale = []
-        facts = [r["id"] for r in self._q(
-            "MATCH (f:Fact)-[:FROM]->(:Source {id: $id}) RETURN f.id AS id", id=source_id)]
+        return self._stale_facts(source_id, spec, new_hash, event)
+
+    def _stale_facts(self, source_id: str, spec: SourceSpec, new_hash: str, event: str,
+                     anchored_only: bool = False) -> tuple[list[str], list[str], list[str]]:
+        facts, kept, stale = [], [], []
+        excerpts: dict[str, tuple[str, str]] = {}
+        text = src.source_text(spec, self.root)
+        for r in self._q("MATCH (f:Fact)-[r:FROM]->(:Source {id: $id}) RETURN f.id AS id, r.anchors AS anchors",
+                         id=source_id):
+            if not r["anchors"]:
+                if not anchored_only:
+                    facts.append(r["id"])
+                continue
+            stored = json.loads(r["anchors"])
+            now = [(a, *anchors.compare(a, text)) for a in stored]
+            if all(ok for _, ok, _ in now):
+                kept.append(r["id"])
+                continue
+            facts.append(r["id"])
+            whole = any(a["content"] is None for a in stored)
+            self._save_anchors(r["id"], source_id, stored, [[n for _, _, n in now], new_hash if whole else None])
+            lost = [(a["content"], n) for a, ok, n in now if not ok and a["content"] is not None]
+            if lost:
+                excerpts[r["id"]] = ("\n".join(o for o, _ in lost), "\n".join(n or "(not found)" for _, n in lost))
         for f in sorted(facts, key=id_key):
             cur = self.get(f)
             if cur["status"] != "contradicted" and self._set(
@@ -483,10 +540,14 @@ class Plumbline:
                     extra={"stale_from": "source",
                            "prev_status": cur.get("prev_status") or cur["status"]}):
                 stale.append(f)
+                if f in excerpts:
+                    seq = self._q("MATCH (m:Meta {id: 'meta'}) RETURN m.seq AS s")[0]["s"]
+                    self._q("MATCH (c:R {id: $id}) SET c.excerpt_from = $a, c.excerpt_to = $b",
+                            id=f"ch-{seq}", a=excerpts[f][0], b=excerpts[f][1])
             elif cur["status"] == "stale" and cur.get("stale_from") == "upstream":
                 self._q("MATCH (n:R {id: $id}) SET n.stale_from = 'source'", id=f)
         sub = self._spread_stale(facts, source_id, event)
-        return stale + sub["stale"], sub["at_risk"]
+        return stale + sub["stale"], sub["at_risk"], sorted(kept, key=id_key)
 
     def _fact_refs(self, fact_id: str) -> list[tuple[str, str]]:
         """What a fact rests on, as sorted (kind, ref) pairs; derived-from facts have kind ``fact``."""
@@ -517,12 +578,14 @@ class Plumbline:
                         if s.origin:  # an origin declared later still counts
                             self._q("MATCH (n:Source {kind: $k, ref: $r}) SET n.origin = $o",
                                     k=s.kind, r=s.ref, o=s.origin)
+                    self._anchor(row["id"], specs)
                     return row["id"]
             status = "valid" if any(s.hashed for s in specs) else "unverified"
             fid = self._create("Fact", {"text": text, "status": status, **({"by": agent} if agent else {}),
                                         **({"confidence": confidence} if confidence is not None else {})})
             for spec in specs:
                 self._link(fid, "FROM", self._source(spec))
+            self._anchor(fid, specs)
             for d in derived:
                 self._link(fid, "DERIVED_FROM", d)
             if derived and self._worst_upstream(fid) != "ok":
@@ -613,9 +676,14 @@ class Plumbline:
                 if s["hash"] is None:  # first successful fetch: this is the baseline, not a change
                     self._q("MATCH (n:R {id: $id}) SET n.hash = $h, n.checked_at = $t",
                             id=s["id"], h=new, t=self.clock())
+                    stale, at_risk, _ = self._stale_facts(s["id"], spec, new, "source_changed", anchored_only=True)
+                    report["stale"] += stale
+                    report["at_risk"] += at_risk
                     continue
                 report["changed_sources"].append(s["id"])
-                stale, at_risk = self._source_changed(s["id"], new, "source_changed")
+                stale, at_risk, kept = self._source_changed(s["id"], spec, new, "source_changed")
+                if kept:
+                    report.setdefault("kept", []).extend(kept)
                 report["stale"] += stale
                 report["at_risk"] += at_risk
         return report
@@ -639,6 +707,8 @@ class Plumbline:
             if node["status"] == "contradicted" and still_true:
                 raise PlumblineError(f"{node_id} is contradicted; record a new memory instead")
             if still_true:
+                if node["label"] == "Fact" and node["status"] == "stale":
+                    self._rebase_anchors(node_id)
                 self._set(node_id, "status", "valid", "verified", None,
                           extra={"stale_from": None, "prev_status": None, "note": note or None})
                 cleared = self._reevaluate(self.dependents([node_id]), node_id, "reconfirmed")
@@ -649,6 +719,18 @@ class Plumbline:
                 return {"id": node_id, "status": "contradicted", **self._invalidate(node_id, node_id, "contradicted")}
             return {"id": node_id, "status": "contradicted", **self._spread_stale([node_id], node_id, "refuted")}
 
+    def _rebase_anchors(self, fact_id: str) -> None:
+        """A confirmed fact now rests on what its anchors say today."""
+        for r in self._q("MATCH (:Fact {id: $id})-[r:FROM]->(s:Source) WHERE r.anchors IS NOT NULL "
+                         "RETURN s.id AS id, s.kind AS kind, s.ref AS ref, r.anchors AS anchors", id=fact_id):
+            spec = SourceSpec(r["kind"], r["ref"])
+            if spec.kind == "url" and src.hash_source(spec, self.root) is None:
+                continue  # unreachable: keep what we have
+            text, stored = src.source_text(spec, self.root), json.loads(r["anchors"])
+            now = [anchors.rebase(a, text) for a in stored]
+            if now != stored:
+                self._save_anchors(fact_id, r["id"], now)
+
     def why(self, node_id: str, history_limit: int | None = 20) -> dict:
         with self.store.tx():
             self.get(node_id)
@@ -658,9 +740,15 @@ class Plumbline:
                 "UNWIND $ids AS i MATCH (c:Change)-[:ON]->(n:R {id: i}) "
                 "OPTIONAL MATCH (c)-[:CAUSED_BY]->(x) "
                 "RETURN c.seq AS seq, c.at AS at, n.id AS node, c.field AS field, c.from AS from, "
-                "c.to AS to, c.event AS event, x.id AS cause ORDER BY seq DESC",
+                "c.to AS to, c.event AS event, x.id AS cause, c.excerpt_from AS excerpt_from, "
+                "c.excerpt_to AS excerpt_to ORDER BY seq DESC",
                 ids=sorted(ids),
             )
+            history = [{k: v for k, v in h.items() if v is not None or not k.startswith("excerpt_")} for h in history]
+            quoted = self._q("UNWIND $ids AS i MATCH (f:Fact {id: i})-[r:FROM]->(s:Source) WHERE r.anchors IS NOT NULL "
+                             "RETURN f.id AS f, s.id AS s, r.anchors AS a", ids=sorted(ids))
+        parts = {(q["f"], q["s"]): [{a["kind"]: a["value"]} for a in json.loads(q["a"]) if a["content"] is not None]
+                 for q in quoted}
         chain = [
             {k: v for k, v in n.items() if k in ("id", "label", "text", "status", "kind", "ref", "at_risk", *_OPTIONAL)}
             for n in sorted(nodes.values(), key=lambda n: id_key(n["id"]))
@@ -669,18 +757,41 @@ class Plumbline:
         if history_limit is not None:
             history = history[:history_limit]
         return {"id": node_id, "chain": chain,
-                "edges": [{"from": a, "type": t, "to": b} for a, t, b in edges], "history": history,
+                "edges": [{"from": a, "type": t, "to": b,
+                           **({"rests_on": parts[a, b]} if t == "FROM" and parts.get((a, b)) else {})}
+                          for a, t, b in edges], "history": history,
                 "history_total": total}
 
     # ======================================================================
     # coordination layer
     # ======================================================================
-    def assume(self, text: str, supported_by: Iterable[str] = ()) -> str:
+    def affects(self, node_id: str, files: Iterable[str]) -> dict:
+        """Say which files depend on a belief, decision or task (replaces the earlier list; [] clears it).
+
+        ``files`` are paths or patterns relative to the project root. While what they depend on is weak,
+        the Claude Code hook refuses edits to them (see plumbline.guard).
+        """
+        patterns = self._patterns(files)
+        with self.store.tx():
+            self._expect(node_id, *BELIEF, "Decision", "Task")
+            self._q("MATCH (n:R {id: $id}) SET n.affects = $a", id=node_id, a=patterns or None)
+        return {"id": node_id, "affects": patterns}
+
+    @staticmethod
+    def _patterns(files: Iterable[str] | None) -> list[str]:
+        try:
+            return guard.clean_patterns(files or [])
+        except ValueError as e:
+            raise PlumblineError(str(e)) from e
+
+    def assume(self, text: str, supported_by: Iterable[str] = (), affects: Iterable[str] | None = None) -> str:
+        patterns = self._patterns(affects)
         with self.store.tx():
             support = list(supported_by)
             for f in support:
                 self._expect(f, "Fact")
-            aid = self._create("Assumption", {"text": text, "status": "unverified"})
+            aid = self._create("Assumption", {"text": text, "status": "unverified",
+                                              **({"affects": patterns} if patterns else {})})
             for f in support:
                 self._link(aid, "SUPPORTED_BY", f)
             if self._worst_upstream(aid) != "ok":
@@ -689,16 +800,23 @@ class Plumbline:
             return aid
 
     def decide(self, text: str, rests_on: Iterable[str], supersedes: str | None = None,
-               rationale: str | None = None, alternatives: Iterable[str] | None = None) -> str:
+               rationale: str | None = None, alternatives: Iterable[str] | None = None,
+               affects: Iterable[str] | None = None) -> str:
         """Record a decision. ``rationale`` says why; ``alternatives`` lists what was considered and
-        rejected (e.g. "Graphly: no free tier"), so a later re-plan does not rediscover them."""
+        rejected (e.g. "Graphly: no free tier"), so a later re-plan does not rediscover them.
+        ``affects`` lists the files that depend on it; a replacement takes over the old decision's list
+        unless it is given its own."""
+        patterns = self._patterns(affects)
         alts = [str(a) for a in alternatives or []]
         extra = {**({"rationale": rationale} if rationale else {}), **({"alternatives": alts} if alts else {})}
         with self.store.tx():
             ups = list(rests_on)
             for u in ups:
                 self._expect(u, "Assumption", "Decision")
-            did = self._create("Decision", {"text": text, "status": "valid", **extra})
+            if supersedes and affects is None:
+                patterns = self._expect(supersedes, "Decision").get("affects") or []
+            did = self._create("Decision", {"text": text, "status": "valid", **extra,
+                                            **({"affects": patterns} if patterns else {})})
             for u in ups:
                 self._link(did, "RESTS_ON", u)
             worst = self._worst_upstream(did)
@@ -717,14 +835,17 @@ class Plumbline:
                     self._set(t["id"], "implements", did, "replanned", did)
             return did
 
-    def add_task(self, text: str, implements: str, depends_on: Iterable[str] = ()) -> str:
+    def add_task(self, text: str, implements: str, depends_on: Iterable[str] = (),
+                 affects: Iterable[str] | None = None) -> str:
+        patterns = self._patterns(affects)
         with self.store.tx():
             self._expect(implements, "Decision")
             deps = list(depends_on)
             for t in deps:
                 self._expect(t, "Task")
             tid = self._create("Task", {"text": text, "status": "open", "redo": False, "rework": 0,
-                                        "at_risk": False, "implements": implements})
+                                        "at_risk": False, "implements": implements,
+                                        **({"affects": patterns} if patterns else {})})
             self._link(tid, "IMPLEMENTS", implements)
             for t in deps:
                 self._link(tid, "DEPENDS_ON", t)
@@ -1084,6 +1205,10 @@ class Plumbline:
             if node.get("status") == "stale":
                 if node.get("stale_from") == "source":
                     ctx["reason"] = f"Its source changed ({', '.join(sorted(r['text'] for r in ctx['rests_on'] if r['kind'] == 'Source')) or 'a source'}) since it was recorded."
+                    diff = self._q("MATCH (c:Change)-[:ON]->(:R {id: $id}) WHERE c.excerpt_from IS NOT NULL "
+                                   "RETURN c.excerpt_from AS was, c.excerpt_to AS now ORDER BY c.seq DESC LIMIT 1", id=nid)
+                    if diff:
+                        ctx["changed_text"] = diff[0]
                 else:
                     risky = [i for i in direct if i in up and up[i].get("status") in ("stale", "contradicted")]
                     ctx["reason"] = f"Something it rests on changed: {', '.join(sorted(risky, key=id_key)) or 'upstream'}."
