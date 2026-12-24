@@ -25,6 +25,11 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e '.[dev]' -e './keystone-project[dev]' -e './foreman-project[dev]'
+      - name: Download the libraries the demos compare (without them their tests are skipped)
+        run: |
+          for spec in langgraph==0.2.76 langgraph==0.6.11 langgraph==1.0.0 langgraph-prebuilt==0.6.4 langgraph-prebuilt==1.0.0 langchain==1.0.0; do
+            python -m pip download "$spec" --no-deps -q -d "demo/langgraph_upgrade/.wheels/$spec"
+          done
       - name: Plumbline and demos
         run: python -m pytest -v -o faulthandler_timeout=120
       - name: Keystone
