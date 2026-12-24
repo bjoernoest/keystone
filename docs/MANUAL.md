@@ -74,7 +74,8 @@ Every dependency edge points **from the dependent to what it rests on**. Ids loo
 
 Plumbline does not judge content. It tracks provenance and notices when a source changes.
 
-1. When a fact is remembered with a file or URL, Plumbline stores a SHA-256 hash of the source.
+1. When a fact is remembered with a file or URL, Plumbline stores a SHA-256 hash of the source. With `--quote`
+   or `--symbol` it also stores the part the fact rests on; edits to other parts then leave the fact valid.
    Prose (Markdown, text, HTML) is normalised by collapsing whitespace, so rewrapping a document is not
    a change. Code and config files (`.py`, `.yaml`, `.json`, `.toml`, `.sh`, ...) keep their line layout:
    only line endings and trailing whitespace are normalised, so an indentation change is a real change.
@@ -505,7 +506,7 @@ Global options go **before** the command: `plumbline [--store FILE] [--root DIR]
 | Command | Arguments | Does |
 | --- | --- | --- |
 | `init` | | Create the store. |
-| `remember TEXT` | `--from PATH`, `--url URL`, `--user STATEMENT`, `--derived FACT_ID` (all repeatable), `--agent NAME`, `--confidence 0..1` | Store a fact with its sources. |
+| `remember TEXT` | `--from PATH`, `--url URL`, `--user STATEMENT`, `--derived FACT_ID` (all repeatable), `--quote TEXT` or `--symbol NAME` (with one file or URL), `--origin DOI/URL/NAME`, `--agent NAME`, `--confidence 0..1` | Store a fact with its sources. |
 | `lesson TRIED OUTCOME` | same source options as `remember`, `--agent`, `--confidence` | Record a dead end. |
 | `ask TEXT` | `--about ID …`, `--blocks TASK_ID …`, `--agent NAME` | Record an open question. |
 | `answer ID [TEXT]` | `--fact FACT_ID`, `--from/--url/--user`, `--agent NAME` | Answer a question with a new or an existing fact. |

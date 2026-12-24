@@ -25,6 +25,11 @@ memories. A fact without a source can never be flagged as stale. If a page only
 repeats something published elsewhere, pass `origin` (its DOI, URL or name), so that copies
 are not counted as independent evidence.
 
+With one file or page, pass `quote` (the exact words, enough to carry the meaning) or, for
+Python, `symbol` (`refresh`, `Session.ttl`). Then only an edit to that part makes the fact
+stale. After you `verify` a fact whose quote is gone, `remember` the same text with the new
+quote.
+
 ## Before answering from memory
 
 Call `recall(query)`. Every result has a `status`:

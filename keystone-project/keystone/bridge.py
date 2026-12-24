@@ -35,7 +35,7 @@ def ingest_plumbline(path: str, surviving: bool = False, into: EvidenceGraph | N
     try:
         rows = src.store.q("MATCH (n:R) RETURN n.id AS id, [l IN labels(n) WHERE l <> 'R'][0] AS label, "
                            "properties(n) AS p")
-        edges = src.store.q("MATCH (a:R)-[r]->(b:R) RETURN a.id AS src, type(r) AS rel, b.id AS dst")
+        edges = src.store.q("MATCH (a:R)-[r]->(b:R) RETURN a.id AS src, type(r) AS rel, b.id AS dst, properties(r) AS props")
     finally:
         src.close()
     out = into or EvidenceGraph()
@@ -67,7 +67,8 @@ def ingest_plumbline(path: str, surviving: bool = False, into: EvidenceGraph | N
             continue
         if surviving and rel != "DEPENDS_ON" and kept[e["dst"]].get("status") in DEAD:
             continue
-        out.add_edge(e["src"], rel, e["dst"])
+        seen = (e.get("props") or {}).get("seen")  # set when the fact rests on a part of the source
+        out.add_edge(e["src"], rel, e["dst"], **({"seen": seen} if seen else {}))
     return out
 
 
@@ -85,7 +86,8 @@ class Signal:
     dependents: list[str] = field(default_factory=list)
     blocks: list[str] = field(default_factory=list)
     unknown_origin: int = 0  # surviving sources whose origin could not be determined
-    evidence: dict[str, str | None] = field(default_factory=dict)  # every declared source -> content hash
+    # What the belief was declared to rest on: source (or source#fact for a quoted part) -> content hash
+    evidence: dict[str, str | None] = field(default_factory=dict)
 
     def message(self) -> str:
         why = {
@@ -132,7 +134,10 @@ def weak_support(path: str, min_lines: int = 2) -> list[Signal]:
             down = sorted(full.downstream([n["id"]], "SUPPORTED_BY|DEPENDS_ON"))
             by_id = {m["id"]: m for m in full.nodes()}
             declared_up = full.python_upstream([n["id"]], "SUPPORTED_BY")
-            evidence = {i: by_id[i].get("hash") for i in sorted(declared_up) if by_id[i]["kind"] == "Source"}
+            evidence = {(f"{e['dst']}#{e['src']}" if e.get("seen") else e["dst"]):
+                        e.get("seen") or by_id[e["dst"]].get("hash")
+                        for e in full.edges("SUPPORTED_BY")
+                        if e["src"] in declared_up | {n["id"]} and by_id[e["dst"]]["kind"] == "Source"}
             live_up = live.python_upstream([n["id"]], "SUPPORTED_BY")
             unknown = sum(1 for e in live.edges("DERIVES_FROM")
                           if e["src"] in live_up and e["dst"] == f"origin:{UNKNOWN}")

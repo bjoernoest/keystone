@@ -105,15 +105,21 @@ def build_server(rx: Plumbline) -> MCPServer:
         return fn
 
     # ------------------------------------------------------------------ memory
-    def sources_of(files, urls, user, derived_from, origin=None) -> list:
-        return [rx.file(f, origin) for f in files or []] + [rx.url(u, origin) for u in urls or []] + \
+    def sources_of(files, urls, user, derived_from, origin=None, quote=None, symbol=None) -> list:
+        if (quote or symbol) and len(files or []) + len(urls or []) != 1:
+            raise ToolError("quote and symbol need exactly one file or url")
+        if symbol and urls:
+            raise ToolError("symbol needs a Python file")
+        return [rx.file(f, origin, quote, symbol) for f in files or []] + \
+            [rx.url(u, origin, quote) for u in urls or []] + \
             [rx.user(t) for t in user or []] + list(derived_from or [])
 
     @tool
     def remember(text: str, files: list[str] | None = None, urls: list[str] | None = None,
                  user: list[str] | None = None, derived_from: list[str] | None = None,
                  agent: str | None = None, confidence: float | None = None,
-                 origin: str | None = None) -> dict[str, Any]:
+                 origin: str | None = None, quote: str | None = None,
+                 symbol: str | None = None) -> dict[str, Any]:
         """Store a fact with the sources it rests on.
 
         files: paths relative to the project root; urls: http(s) pages; user: statements the user made;
@@ -122,8 +128,12 @@ def build_server(rx: Plumbline) -> MCPServer:
         (0 to 1) when you are not sure. If the files or urls only repeat something published elsewhere
         (a press release, a paper), pass origin: its DOI, URL or name. Sources with one origin count as
         one line of evidence.
+
+        With one file or url, say which part the fact rests on, so edits elsewhere do not make it stale:
+        quote (the exact words, enough to carry the meaning) or symbol (a function, class or constant in a
+        Python file, e.g. "Session.refresh").
         """
-        return {"id": rx.remember(text, sources_of(files, urls, user, derived_from, origin), agent, confidence=confidence)}
+        return {"id": rx.remember(text, sources_of(files, urls, user, derived_from, origin, quote, symbol), agent, confidence=confidence)}
 
     @tool
     def lesson(tried: str, outcome: str, files: list[str] | None = None, urls: list[str] | None = None,

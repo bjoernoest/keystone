@@ -42,7 +42,13 @@ def cmd_init(args, rx):
 
 
 def cmd_remember(args, rx):
-    sources = [rx.file(p, args.origin) for p in args.from_] + [rx.url(u, args.origin) for u in args.url] + \
+    from . import PlumblineError
+    if (args.quote or args.symbol) and len(args.from_) + len(args.url) != 1:
+        raise PlumblineError("--quote and --symbol need exactly one --from or --url")
+    if args.symbol and args.url:
+        raise PlumblineError("--symbol needs a Python file")
+    sources = [rx.file(p, args.origin, args.quote, args.symbol) for p in args.from_] + \
+        [rx.url(u, args.origin, args.quote) for u in args.url] + \
         [rx.user(s) for s in args.user] + list(args.derived)
     fid = rx.remember(args.text, sources, args.agent, confidence=args.confidence)
     _print(args, {"id": fid}, f"Remembered {fid}: {args.text}")
@@ -82,6 +88,8 @@ def cmd_check(args, rx):
                 "Nothing was reopened.")
         if rep.get("unreachable"):
             text += f"\n{len(rep['unreachable'])} unreachable, left as they were: {', '.join(rep['unreachable'])}"
+        if rep.get("kept"):
+            text += f"\n  still valid: {', '.join(rep['kept'])} (the part they rest on did not change)"
     if stale:
         text += "\nStale memories (re-read the source, then `plumbline verify <id> --true/--false`):"
         for r in stale:
@@ -330,6 +338,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--agent")
     sp.add_argument("--confidence", type=float, help="how sure you are, 0 to 1")
     sp.add_argument("--origin", help="where the files or URLs got it from: a DOI, URL or name")
+    sp.add_argument("--quote", help="the exact words the fact rests on; edits elsewhere do not make it stale")
+    sp.add_argument("--symbol", help="or the Python function, class or constant, e.g. Session.refresh")
     sp = add("recall", cmd_recall, "search memories")
     sp.add_argument("query")
     sp.add_argument("--limit", type=int, default=5)
