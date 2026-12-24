@@ -3,10 +3,14 @@
 *Don't build on a keystone you haven't inspected.*
 
 **Keystone tells an AI agent when the evidence behind a claim is thinner than it looks.**
+
 Five citations can be one line of evidence: five pages quoting the same press release, or five docs
 pages on one host. Keystone counts the *independent* lines of support from graph structure (node-disjoint
 paths to distinct roots, no LLM involved), finds the single node whose failure removes the most support,
 and computes the blast radius of a change through code and dependencies.
+
+<img src="docs/images/header.svg" alt="Keystone: five citations whose paths all end at one source, counted as one independent line of support" width="860">
+
 
 ```text
 Graphly handles our 6-hop supplier queries      3 citations -> 1 independent line   (echo)
