@@ -14,9 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-latest, python: "3.11"}
-          - {os: ubuntu-latest, python: "3.13"}
-          - {os: macos-latest, python: "3.12"}
+          - {os: ubuntu-latest, python: "3.11", typescript: "5"}
+          - {os: ubuntu-latest, python: "3.13", typescript: "6"}
+          - {os: macos-latest, python: "3.12", typescript: "6"}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -32,9 +32,13 @@ jobs:
           done
       - name: Plumbline and demos
         run: python -m pytest -v -o faulthandler_timeout=120
+      - name: Install the TypeScript compiler for Keystone's function index
+        run: npm install --global typescript@${{ matrix.typescript }}
       - name: Keystone
         if: ${{ !cancelled() }}
         working-directory: keystone-project
+        env:
+          KEYSTONE_REQUIRE_JS: "1"  # fail, do not skip, when the compiler is missing
         run: python -m pytest -q -o faulthandler_timeout=120
       - name: Foreman
         if: ${{ !cancelled() }}

@@ -319,7 +319,7 @@ def ingest_repo(root: str | Path, graph: EvidenceGraph | None = None, max_depth:
     # cannot settle become MAY_CALL edges: not part of the blast radius, but reported next to it.
     at = {(p["path"], p["line"]): nid for nid, (kind, p) in nodes.items() if kind in ("Function", "Test")}
     module_at = {p["path"]: nid for nid, (kind, p) in nodes.items() if kind == "Module"}
-    index = CodeIndex(root, cache=False)
+    index = CodeIndex(root, cache=False, js=False)
     direct = {(a, b) for a, rel, b, _ in edges if rel == "CALLS"}
     for fid, uses in index.uses.items():
         target = at.get((index.functions[fid].path, index.functions[fid].line))

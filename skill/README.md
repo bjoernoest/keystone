@@ -21,8 +21,9 @@ nothing until files are tied to a belief with `affects`; [the manual](../docs/MA
 has the rules. Install the `keystone` package in the same environment to also catch assumptions whose
 sources all come from one origin.
 
-The `PostToolUse` hook in that file tells the agent when a Python function it just added looks like one that already
-exists. It only warns. It needs the `keystone` package and does nothing without it.
+The `PostToolUse` hook in that file tells the agent when a Python, JavaScript or TypeScript function it just added looks like one that already
+exists. It only warns. It needs the `keystone` package and does nothing without it. JavaScript and TypeScript also need
+Node and the `typescript` package in the project.
 
 Commit `.plumbline/memory.rl` if the whole team should share the memory.
 

@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _index_options(sp) -> None:
-    sp.add_argument("--root", default=".", help="the Python project (default: this folder)")
+    sp.add_argument("--root", default=".", help="the project (default: this folder)")
     sp.add_argument("--tests", action="store_true", help="include test code")
 
 
@@ -117,6 +117,8 @@ def _fn(f, **more) -> dict:
 
 def _users(index, fid: str) -> str:
     uses = index.callers(fid)
+    if index.functions[fid].language == "js" and index.js_problem:
+        return "uses unknown"
     sure = len({u.caller for u in uses if u.certain})
     maybe = len({u.caller for u in uses if not u.certain} - {u.caller for u in uses if u.certain})
     return f"used in {sure} place{'' if sure == 1 else 's'}" + (f", maybe {maybe} more" if maybe else "")
@@ -125,6 +127,8 @@ def _users(index, fid: str) -> str:
 def _index(args):
     from .code_index import CodeIndex
     index = CodeIndex(args.root)
+    if index.js_problem:
+        print(index.js_problem, file=sys.stderr)
     if index.unreadable:
         print(f"not readable, so incomplete: {', '.join(index.unreadable[:5])}", file=sys.stderr)
     return index
@@ -161,6 +165,8 @@ def cmd_callers(args):
             lines.append("  no uses found; it can still be used from outside or through getattr")
         if hidden:
             lines.append(f"  and {hidden} in tests (--tests shows them)")
+    if index.js_problem:
+        print(index.js_problem, file=sys.stderr)
     _print(data, "\n".join(lines), args.json)
 
 

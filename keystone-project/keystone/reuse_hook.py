@@ -11,7 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .code_index import CodeIndex, Function, Match, scan_source
+from . import js_scan
+from .code_index import CodeIndex, Function, Match, functions_in
 
 LIMIT = 5
 WHY = {"identical": "has the same body as", "similar": "is very similar to", "name": "has nearly the same name and as many parameters as"}
@@ -27,8 +28,8 @@ def _before(index: CodeIndex, rel: str) -> set[str] | None:
         if git("rev-parse", "--verify", "HEAD").returncode:
             return None
         old = git("show", f"HEAD:./{rel}")
-        return {f["qual"] for f in scan_source(old.stdout)["functions"]} if old.returncode == 0 else set()
-    except (OSError, SyntaxError, ValueError, subprocess.TimeoutExpired):
+        return {f["qual"] for f in functions_in(index.root, rel, old.stdout)} if old.returncode == 0 else set()
+    except (OSError, SyntaxError, ValueError, subprocess.TimeoutExpired, js_scan.Unavailable):
         return None
 
 
@@ -49,10 +50,13 @@ def new_lookalikes(index: CodeIndex, rel: str) -> list[tuple[Function, Match]]:
 def message(index: CodeIndex, found: list[tuple[Function, Match]]) -> str:
     lines = ["Keystone: possible double development."]
     for f, m in found[:LIMIT]:
-        users = len({u.caller for u in index.callers(m.function.id) if u.certain})
+        used = ""
+        if f.language == "python":  # elsewhere it needs the type checker, too slow for every edit
+            users = len({u.caller for u in index.callers(m.function.id) if u.certain})
+            used = f", used in {users} place{'' if users == 1 else 's'}"
         doc = f' "{m.function.doc[:120]}"' if m.function.doc else ""
         lines.append(f"- {f.id} ({f.place}) {WHY[m.why]} {m.function.id}{m.function.signature} "
-                     f"({m.function.place}, used in {users} place{'' if users == 1 else 's'}).{doc}")
+                     f"({m.function.place}{used}).{doc}")
     if len(found) > LIMIT:
         lines.append(f"- and {len(found) - LIMIT} more; run `keystone duplicates`")
     lines.append("Compare them. Prefer using or extending the existing function. If you are moving it, remove the old one. "
@@ -63,7 +67,7 @@ def message(index: CodeIndex, found: list[tuple[Function, Match]]) -> str:
 def main() -> int:
     call = json.load(sys.stdin)
     given = (call.get("tool_input") or {}).get("file_path") or ""
-    if not given.endswith(".py"):
+    if not given.endswith(".py") and not js_scan.is_js(given):
         return 0
     cwd = Path(call.get("cwd") or os.getcwd())
     file = (cwd / given).resolve()

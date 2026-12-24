@@ -1,6 +1,7 @@
-"""Which functions a Python project has, who uses them, and which ones do the same job twice.
+"""Which functions a project has, who uses them, and which ones do the same job twice.
 
-Everything is read with ``ast``; nothing is imported or run, and no store is needed. The index is built from
+Python is read with ``ast``, JavaScript and TypeScript with the TypeScript compiler (``js_scan``). The project's
+code is never imported or run, and no store is needed. The index is built from
 the files as they are now, with a per-file cache in ``.keystone/``, so it cannot go stale.
 
 Calls are followed through imports (including re-exports), ``self``, base classes, and variables whose class
@@ -23,8 +24,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
 
-CACHE_VERSION = 1
-SKIP = {"venv", "env", "node_modules", "__pycache__", "build", "dist", "site-packages"}
+from . import js_scan
+
+CACHE_VERSION = 2
+SKIP = {"venv", "env", "node_modules", "bower_components", "__pycache__", "build", "dist", "site-packages"}
 MIN_TOKENS = 20         # smaller bodies are alike by nature
 SAME_BODY = 0.8         # Dice similarity of the token triples of two bodies
 SAME_NAME = 0.6         # overlap of the words in two names
@@ -307,6 +310,25 @@ def _grams(tokens: list[str]) -> list[int]:
                   for i in range(len(tokens) - 2))
 
 
+def _compact(functions: list[dict]) -> list[dict]:
+    """Replace the tokens of each function by what the index compares."""
+    out = []
+    for f in functions:
+        t = f.pop("tokens")
+        out.append({**f, "size": len(t), "body": hashlib.sha256("\x1f".join(t).encode()).hexdigest()[:20], "grams": _grams(t)})
+    return out
+
+
+def functions_in(root: Path, rel: str, text: str) -> list[dict]:
+    """The functions of one file given as text. Raises SyntaxError if it does not parse."""
+    if not js_scan.is_js(rel):
+        return scan_source(text)["functions"]
+    found = js_scan.functions(root, [{"path": rel, "text": text}])[rel]
+    if found is None:
+        raise SyntaxError(rel)
+    return _compact(found)
+
+
 def scan_source(text: str) -> dict:
     v = _File()
     v.visit(ast.parse(text))
@@ -332,6 +354,7 @@ class Function:
     test: bool = False
     decorators: list[str] = field(default_factory=list)
     end: int = 0
+    language: str = "python"  # python | js (JavaScript and TypeScript)
 
     @property
     def name(self) -> str:
@@ -372,15 +395,19 @@ def words(text: str) -> list[str]:
     return out
 
 
-def _is_test(rel: Path, qual: str) -> bool:
-    return any(p in ("test", "tests") for p in rel.parts[:-1]) or rel.name.startswith("test_") or rel.name == "conftest.py"
+def _is_test(rel: Path) -> bool:
+    return any(p in ("test", "tests", "__tests__", "__mocks__", "e2e") for p in rel.parts[:-1]) or \
+        rel.name.startswith("test_") or rel.name == "conftest.py" or bool(re.search(r"\.(test|spec)\.[cm]?[jt]sx?$", rel.name))
 
 
 class CodeIndex:
     """The functions of one project. ``CodeIndex(root)`` scans; files that did not change come from the cache."""
 
-    def __init__(self, root: str | Path = ".", cache: bool = True) -> None:
+    def __init__(self, root: str | Path = ".", cache: bool = True, js: bool = True) -> None:
         self.root = Path(root).resolve()
+        self.js = js
+        self.js_problem: str | None = None  # why JavaScript and TypeScript could not be read (completely)
+        self._js_linked = False
         self.cache_path = self.root / ".keystone" / "functions.json"
         self.unreadable: list[str] = []
         self.previous = self._load() if cache else {}
@@ -394,7 +421,7 @@ class CodeIndex:
         for folder, dirs, names in os.walk(self.root):
             dirs[:] = sorted(d for d in dirs if d not in SKIP and not d.startswith(".") and not d.endswith(".egg-info")
                              and not (Path(folder) / d / "pyvenv.cfg").exists())
-            yield from (Path(folder) / n for n in sorted(names) if n.endswith(".py"))
+            yield from (Path(folder) / n for n in sorted(names) if n.endswith(".py") or self.js and js_scan.is_js(n))
 
     def _load(self) -> dict[str, dict]:
         try:
@@ -417,6 +444,7 @@ class CodeIndex:
 
     def _scan(self) -> dict[str, dict]:
         out = {}
+        js: dict[str, list[int]] = {}
         for p in self._paths():
             rel = p.relative_to(self.root).as_posix()
             try:
@@ -426,11 +454,32 @@ class CodeIndex:
                 if old and old["stamp"] == stamp:
                     out[rel] = old
                     continue
+                if not rel.endswith(".py"):
+                    if st.st_size <= js_scan.MAX_BYTES:
+                        js[rel] = stamp
+                        out[rel] = {}  # keeps the order; filled below
+                    continue
                 out[rel] = {"stamp": stamp, **json.loads(json.dumps(scan_source(p.read_text(encoding="utf-8"))))}
             except (OSError, SyntaxError, ValueError, RecursionError):
                 self.unreadable.append(rel)
                 if old := self.previous.get(rel):  # half-finished edit: keep what we knew
                     out[rel] = old
+        if js:
+            found: dict[str, list[dict] | None] = {}
+            try:
+                found = js_scan.functions(self.root, [{"path": rel} for rel in js])
+            except js_scan.Unavailable as e:
+                self.js_problem = f"{len(js)} JavaScript/TypeScript file(s) were not read: {e}"
+            for rel, stamp in js.items():
+                if found.get(rel) is not None:
+                    out[rel] = {"stamp": stamp, "functions": _compact(found[rel])}
+                    continue
+                if not self.js_problem:
+                    self.unreadable.append(rel)
+                if old := self.previous.get(rel):
+                    out[rel] = old
+                else:
+                    del out[rel]
         return out
 
     def _module(self, rel: str) -> str:
@@ -444,7 +493,7 @@ class CodeIndex:
 
     # -- linking ----------------------------------------------------------
     def _link(self) -> None:
-        named = {rel: self._module(rel) for rel in self.files}
+        named = {rel: self._module(rel) for rel in self.files if rel.endswith(".py")}
         twice = {m for m, n in Counter(named.values()).items() if n > 1}
         self.modules = {(Path(rel).with_suffix("").as_posix().replace("/", ".") if m in twice else m): rel
                         for rel, m in named.items()}
@@ -454,7 +503,7 @@ class CodeIndex:
                 fid = f"{mod}.{f['qual']}"  # a later definition replaces an earlier one, as Python does
                 self.functions[fid] = Function(
                     fid, mod, f["qual"], rel, f["line"], f["signature"], f["doc"], f["params"], f["size"], f["body"],
-                    f["grams"], f["method"], f["nested"], _is_test(Path(rel), f["qual"]), f["decorators"], f["end"])
+                    f["grams"], f["method"], f["nested"], _is_test(Path(rel)), f["decorators"], f["end"])
         self._returns = {f"{m}.{f['qual']}": (m, f["returns"]) for m, rel in self.modules.items()
                          for f in self.files[rel]["functions"]}
         self._tops = {m.split(".")[0] for m in self.modules}
@@ -482,6 +531,60 @@ class CodeIndex:
                         f = self.functions[fid]
                         if kind == "call" or "property" in f.decorators or "cached_property" in f.decorators:
                             self._add(fid, Use(caller, rel, line, kind, False))
+
+        # JavaScript and TypeScript: modules go by path, src/api/client.fetchUser
+        paths = [rel for rel in self.files if not rel.endswith(".py")]
+        bare = Counter(rel.rsplit(".", 1)[0] for rel in paths)
+        self._js_module = {rel: rel if bare[rel.rsplit(".", 1)[0]] > 1 else rel.rsplit(".", 1)[0] for rel in paths}
+        for rel, mod in self._js_module.items():
+            for f in self.files[rel]["functions"]:
+                fid = f"{mod}.{f['qual']}"
+                self.functions[fid] = Function(
+                    fid, mod, f["qual"], rel, f["line"], f["signature"], f["doc"], f["params"], f["size"], f["body"],
+                    f["grams"], f["method"], f["nested"], _is_test(Path(rel)), f["decorators"], f["end"], "js")
+
+    def _js_uses(self) -> list[dict]:
+        """Uses across all JavaScript and TypeScript files. This needs the type checker, so it is done on demand."""
+        cache = self.cache_path.with_name("js-uses.json")
+        key = hashlib.sha256(json.dumps([[r, self.files[r]["stamp"]] for r in sorted(self._js_module)]).encode()).hexdigest()
+        try:
+            data = json.loads(cache.read_text(encoding="utf-8"))
+            if data["key"] == key and data["version"] == CACHE_VERSION:
+                return data["uses"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        found = js_scan.uses(self.root, sorted(self._js_module))
+        if cache.parent.exists():
+            try:
+                tmp = cache.with_name(f"js-uses.{os.getpid()}.tmp")
+                tmp.write_text(json.dumps({"version": CACHE_VERSION, "key": key, "uses": found}), encoding="utf-8")
+                os.replace(tmp, cache)
+            except OSError:
+                pass
+        return found
+
+    def _link_js(self) -> None:
+        self._js_linked = True
+        try:
+            found = self._js_uses()
+        except js_scan.Unavailable as e:
+            self.js_problem = f"uses in JavaScript/TypeScript could not be worked out: {e}"
+            return
+        by_name: dict[str, list[str]] = defaultdict(list)
+        for f in self.functions.values():
+            if f.language == "js" and not f.nested:
+                by_name[f.name].append(f.id)
+        for u in found:
+            mod = self._js_module[u["path"]]
+            use = Use(f"{mod}.{u['owner']}" if u["owner"] else mod, u["path"], u["line"], u["kind"], u["certain"])
+            if "to" in u:
+                fid = f"{self._js_module[u['to'][0]]}.{u['to'][1]}"
+                if fid in self.functions:
+                    self._add(fid, use)
+                continue
+            for fid in by_name.get(u["name"], ()):
+                if use.kind == "call" or "property" in self.functions[fid].decorators:
+                    self._add(fid, use)
 
     def _add(self, fid: str, use: Use) -> None:
         if use.caller != fid and use not in self.uses[fid]:
@@ -659,9 +762,11 @@ class CodeIndex:
         name = name.removeprefix("fn:")
         if name in self.functions:
             return [self.functions[name]]
-        return [f for f in self.functions.values() if f.id.endswith("." + name)]
+        return [f for f in self.functions.values() if f.id.endswith(("." + name, "/" + name))]
 
     def callers(self, fid: str) -> list[Use]:
+        if self.functions[fid].language == "js" and not self._js_linked:
+            self._link_js()
         return sorted(self.uses.get(fid, []), key=lambda u: (not u.certain, u.path, u.line))
 
     def find(self, query: str, limit: int = 10, tests: bool = False) -> list[Match]:
@@ -692,7 +797,7 @@ class CodeIndex:
         mine, my_words = Counter(me.grams), set(words(me.name))
         out = []
         for f in self.functions.values():
-            if f.id == fid or f.nested or (f.test and not tests):
+            if f.id == fid or f.nested or f.language != me.language or (f.test and not tests):
                 continue
             if me.size >= MIN_TOKENS and f.body == me.body:
                 out.append(Match(f, "identical", 1.0))
