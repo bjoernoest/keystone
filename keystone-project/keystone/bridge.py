@@ -8,7 +8,9 @@ weak one, which Plumbline already knows how to surface and block on.
 """
 from __future__ import annotations
 
+from contextlib import closing, nullcontext
 from dataclasses import dataclass, field
+from typing import Any
 
 from .analytics import Policy, independent_support
 from .graph import EvidenceGraph
@@ -24,20 +26,23 @@ POLICY = Policy(support_edges=("SUPPORTED_BY",), ancestry_edges=("DERIVES_FROM",
 SEVERITY_ORDER = {"unsupported": 0, "eroded": 1, "echo": 2, "thin": 3}
 
 
-def ingest_plumbline(path: str, surviving: bool = False, into: EvidenceGraph | None = None) -> EvidenceGraph:
+def ingest_plumbline(path: str | Any, surviving: bool = False, into: EvidenceGraph | None = None) -> EvidenceGraph:
     """Rebuild a Plumbline store as an evidence graph.
 
     Sources that come from one place share an ``Origin`` and count as one line: five pages of one
-    vendor's docs, or five sites carrying one press release (see ``keystone.origins``). With ``surviving`` set, evidence that Plumbline has marked stale,
-    contradicted, superseded or invalid is left out, which answers "what support is left now".
+    vendor's docs, or five sites carrying one press release (see ``keystone.origins``). With
+    ``surviving`` set, evidence that Plumbline has marked stale, contradicted, superseded or invalid is
+    left out, which answers "what support is left now".
+
+    ``path`` is a store file, or the open store of a process that already holds it (``Plumbline.store``).
     """
-    src = EvidenceGraph(path, read_only=True)
-    try:
-        rows = src.store.q("MATCH (n:R) RETURN n.id AS id, [l IN labels(n) WHERE l <> 'R'][0] AS label, "
-                           "properties(n) AS p")
-        edges = src.store.q("MATCH (a:R)-[r]->(b:R) RETURN a.id AS src, type(r) AS rel, b.id AS dst, properties(r) AS props")
-    finally:
-        src.close()
+    src = nullcontext(path) if hasattr(path, "q") else closing(EvidenceGraph(path, read_only=True))
+    with src as opened:
+        store = opened if hasattr(opened, "q") else opened.store
+        rows = store.q("MATCH (n:R) RETURN n.id AS id, [l IN labels(n) WHERE l <> 'R'][0] AS label, "
+                       "properties(n) AS p")
+        edges = store.q("MATCH (a:R)-[r]->(b:R) RETURN a.id AS src, type(r) AS rel, b.id AS dst, "
+                        "properties(r) AS props")
     out = into or EvidenceGraph()
     kept: dict[str, dict] = {}
     for r in rows:
@@ -111,7 +116,7 @@ class Signal:
                 "unknown_origin": self.unknown_origin, "evidence": self.evidence, "message": self.message()}
 
 
-def weak_support(path: str, min_lines: int = 2) -> list[Signal]:
+def weak_support(path: str | Any, min_lines: int = 2) -> list[Signal]:
     """Assumptions and decisions backed by fewer than ``min_lines`` surviving independent lines."""
     full, live = ingest_plumbline(path), ingest_plumbline(path, surviving=True)
     try:

@@ -41,6 +41,15 @@ Call `recall(query)`. Every result has a `status`:
 When asked why you believe something, call `why(id)`: it shows the sources and
 how the memory changed over time.
 
+## Files that depend on a belief
+
+When code rests on something that could turn out wrong, say so: pass `affects=["src/auth/"]` to `assume`,
+`decide` or `add_task`, or call `affects(id, files)`. Paths are relative to the project root.
+
+If an edit is refused with "Plumbline blocked this edit", the message names the belief and its sources.
+Read them, call `verify` (or `decide(..., supersedes=...)` for an invalid decision), then retry. Never verify
+something you did not check, and do not write the file another way, such as through the shell.
+
 ## Lessons, questions and handoffs
 
 - Before trying an approach, `recall(query, kinds=["Lesson"])`. When something fails, `lesson(tried, outcome,

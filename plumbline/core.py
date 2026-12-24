@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from . import anchors
+from . import anchors, guard
 from . import sources as src
 from .sources import SourceSpec
 from .store import Store
@@ -765,12 +765,33 @@ class Plumbline:
     # ======================================================================
     # coordination layer
     # ======================================================================
-    def assume(self, text: str, supported_by: Iterable[str] = ()) -> str:
+    def affects(self, node_id: str, files: Iterable[str]) -> dict:
+        """Say which files depend on a belief, decision or task (replaces the earlier list; [] clears it).
+
+        ``files`` are paths or patterns relative to the project root. While what they depend on is weak,
+        the Claude Code hook refuses edits to them (see plumbline.guard).
+        """
+        patterns = self._patterns(files)
+        with self.store.tx():
+            self._expect(node_id, *BELIEF, "Decision", "Task")
+            self._q("MATCH (n:R {id: $id}) SET n.affects = $a", id=node_id, a=patterns or None)
+        return {"id": node_id, "affects": patterns}
+
+    @staticmethod
+    def _patterns(files: Iterable[str] | None) -> list[str]:
+        try:
+            return guard.clean_patterns(files or [])
+        except ValueError as e:
+            raise PlumblineError(str(e)) from e
+
+    def assume(self, text: str, supported_by: Iterable[str] = (), affects: Iterable[str] | None = None) -> str:
+        patterns = self._patterns(affects)
         with self.store.tx():
             support = list(supported_by)
             for f in support:
                 self._expect(f, "Fact")
-            aid = self._create("Assumption", {"text": text, "status": "unverified"})
+            aid = self._create("Assumption", {"text": text, "status": "unverified",
+                                              **({"affects": patterns} if patterns else {})})
             for f in support:
                 self._link(aid, "SUPPORTED_BY", f)
             if self._worst_upstream(aid) != "ok":
@@ -779,16 +800,23 @@ class Plumbline:
             return aid
 
     def decide(self, text: str, rests_on: Iterable[str], supersedes: str | None = None,
-               rationale: str | None = None, alternatives: Iterable[str] | None = None) -> str:
+               rationale: str | None = None, alternatives: Iterable[str] | None = None,
+               affects: Iterable[str] | None = None) -> str:
         """Record a decision. ``rationale`` says why; ``alternatives`` lists what was considered and
-        rejected (e.g. "Graphly: no free tier"), so a later re-plan does not rediscover them."""
+        rejected (e.g. "Graphly: no free tier"), so a later re-plan does not rediscover them.
+        ``affects`` lists the files that depend on it; a replacement takes over the old decision's list
+        unless it is given its own."""
+        patterns = self._patterns(affects)
         alts = [str(a) for a in alternatives or []]
         extra = {**({"rationale": rationale} if rationale else {}), **({"alternatives": alts} if alts else {})}
         with self.store.tx():
             ups = list(rests_on)
             for u in ups:
                 self._expect(u, "Assumption", "Decision")
-            did = self._create("Decision", {"text": text, "status": "valid", **extra})
+            if supersedes and affects is None:
+                patterns = self._expect(supersedes, "Decision").get("affects") or []
+            did = self._create("Decision", {"text": text, "status": "valid", **extra,
+                                            **({"affects": patterns} if patterns else {})})
             for u in ups:
                 self._link(did, "RESTS_ON", u)
             worst = self._worst_upstream(did)
@@ -807,14 +835,17 @@ class Plumbline:
                     self._set(t["id"], "implements", did, "replanned", did)
             return did
 
-    def add_task(self, text: str, implements: str, depends_on: Iterable[str] = ()) -> str:
+    def add_task(self, text: str, implements: str, depends_on: Iterable[str] = (),
+                 affects: Iterable[str] | None = None) -> str:
+        patterns = self._patterns(affects)
         with self.store.tx():
             self._expect(implements, "Decision")
             deps = list(depends_on)
             for t in deps:
                 self._expect(t, "Task")
             tid = self._create("Task", {"text": text, "status": "open", "redo": False, "rework": 0,
-                                        "at_risk": False, "implements": implements})
+                                        "at_risk": False, "implements": implements,
+                                        **({"affects": patterns} if patterns else {})})
             self._link(tid, "IMPLEMENTS", implements)
             for t in deps:
                 self._link(tid, "DEPENDS_ON", t)

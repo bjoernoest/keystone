@@ -2,14 +2,33 @@
   "mcpServers": {
     "plumbline": {
       "command": "plumbline",
-      "args": ["--store", ".plumbline/memory.rl", "serve-mcp"]
+      "args": [
+        "--store",
+        ".plumbline/memory.rl",
+        "serve-mcp"
+      ]
     }
   },
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/.plumbline/session-start.sh\"" }
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.plumbline/session-start.sh\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.plumbline/pre-edit.py\"",
+            "timeout": 10
+          }
         ]
       }
     ]
