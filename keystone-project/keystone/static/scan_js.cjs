@@ -12,22 +12,33 @@ const { execFileSync } = require("child_process");
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
 const root = input.root;
 
+// TypeScript 7 has no compiler API for JavaScript, so version 6 is preferred. Its compatibility package can be
+// installed next to 7.
+const PACKAGES = ["@typescript/typescript6", "typescript"];
+let tooNew = "";
+
 function load() {
-  const from = [process.env.KEYSTONE_TYPESCRIPT, () => require.resolve("typescript", { paths: [root] }),
-    () => require.resolve("typescript"),
-    () => path.join(execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["root", "-g"],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], shell: process.platform === "win32" }).trim(), "typescript")];
-  for (const f of from) {
+  let npmRoot;
+  const global = (name) => {
+    npmRoot ??= execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["root", "-g"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], shell: process.platform === "win32" }).trim();
+    return path.join(npmRoot, name);
+  };
+  const places = [() => process.env.KEYSTONE_TYPESCRIPT, ...PACKAGES.map((p) => () => require.resolve(p, { paths: [root] })),
+    ...PACKAGES.map((p) => () => global(p))];
+  for (const place of places) {
     try {
-      const ts = f && require(typeof f === "function" ? f() : f);
-      if (ts && ts.createProgram && ts.forEachChild) return ts;
+      const ts = require(place());
+      if (ts.createProgram && ts.forEachChild) return ts;
+      tooNew ||= ts.version || "";
     } catch { /* try the next place */ }
   }
   return null;
 }
 const ts = load();
 if (!ts) {
-  process.stdout.write(JSON.stringify({ error: "the TypeScript compiler was not found; run: npm install --save-dev typescript" }));
+  const why = tooNew ? `TypeScript ${tooNew} has no compiler API` : "the TypeScript compiler was not found";
+  process.stdout.write(JSON.stringify({ error: `${why}; run: npm install --save-dev @typescript/typescript6` }));
   process.exit(0);
 }
 const K = ts.SyntaxKind;

@@ -23,7 +23,7 @@ sources all come from one origin.
 
 The `PostToolUse` hook in that file tells the agent when a Python, JavaScript or TypeScript function it just added looks like one that already
 exists. It only warns. It needs the `keystone` package and does nothing without it. JavaScript and TypeScript also need
-Node and the `typescript` package in the project.
+Node and TypeScript 5 or 6 (`npm install --save-dev @typescript/typescript6`, also next to TypeScript 7).
 
 Commit `.plumbline/memory.rl` if the whole team should share the memory.
 

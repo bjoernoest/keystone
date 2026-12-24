@@ -1,7 +1,8 @@
 """JavaScript and TypeScript for the function index, read by the TypeScript compiler through Node.
 
-Nothing extra is installed: Node and the ``typescript`` package are used if they are there, first the
-project's own copy, then a global one. ``KEYSTONE_TYPESCRIPT`` can point to another copy.
+Node and TypeScript 5 or 6 are used if they are there, first the project's own copy, then a global one.
+TypeScript 7 has no compiler API that JavaScript can call; ``@typescript/typescript6`` can be installed next to it.
+``KEYSTONE_TYPESCRIPT`` can point to another copy.
 """
 from __future__ import annotations
 

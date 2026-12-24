@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import shutil
 import textwrap
 
 import pytest
@@ -198,3 +199,17 @@ def test_python_projects_never_start_node(tmp_path, monkeypatch):
     monkeypatch.setattr(js_scan, "_run", lambda *a, **k: pytest.fail("Node was started"))
     (tmp_path / "a.py").write_text("def f(): return 1\n")
     assert CodeIndex(tmp_path).callers("a.f") == []
+
+
+def test_typescript_7_gets_a_useful_message(repo, monkeypatch):
+    root = repo({"a.ts": "export function f() { return 1; }\n",
+                 "node_modules/typescript/index.js": "exports.version = '7.0.2';\n"})
+    monkeypatch.setenv("PATH", os.path.dirname(shutil.which("node")))
+    monkeypatch.setenv("npm_config_prefix", str(root / "nothing-global"))
+    monkeypatch.delenv("KEYSTONE_TYPESCRIPT", raising=False)
+    problem = CodeIndex(root, cache=False).js_problem
+    assert "TypeScript 7.0.2 has no compiler API" in problem and "@typescript/typescript6" in problem
+    api = root / "node_modules" / "@typescript" / "typescript6"           # next to 7, the compatibility package wins
+    api.mkdir(parents=True)
+    (api / "index.js").write_text("exports.createProgram = exports.forEachChild = () => { throw new Error('used'); };\n")
+    assert "no compiler API" not in CodeIndex(root, cache=False).js_problem

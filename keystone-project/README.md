@@ -78,8 +78,9 @@ Then `keystone blast pkg:<name>` shows what a package change can reach. All edge
 ## Reuse functions instead of writing them again
 
 These commands read Python, JavaScript and TypeScript projects directly. They need no store and never run your
-project's code. JavaScript and TypeScript need Node and the `typescript` package, in the project
-(`npm install --save-dev typescript`) or installed globally; Python alone needs neither.
+project's code. JavaScript and TypeScript need Node and TypeScript 5 or 6, in the project or
+installed globally. TypeScript 7 has no compiler API to call; add version 6 next to it with
+`npm install --save-dev @typescript/typescript6`. Python alone needs none of this.
 
 ```bash
 keystone find "round an invoice total"    # is there already a function for this?
