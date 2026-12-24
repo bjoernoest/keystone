@@ -212,4 +212,5 @@ def test_typescript_7_gets_a_useful_message(repo, monkeypatch):
     api = root / "node_modules" / "@typescript" / "typescript6"           # next to 7, the compatibility package wins
     api.mkdir(parents=True)
     (api / "index.js").write_text("exports.createProgram = exports.forEachChild = () => { throw new Error('used'); };\n")
-    assert "no compiler API" not in CodeIndex(root, cache=False).js_problem
+    ix = CodeIndex(root, cache=False)
+    assert ix.js_problem is None and ix.unreadable == ["a.ts"]            # the stand-in was loaded, and it cannot parse
