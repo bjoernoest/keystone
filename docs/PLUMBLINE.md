@@ -281,10 +281,8 @@ PLUMBLINE_RANDOM_EXAMPLES=500 pytest tests/propagation/test_random_graphs.py
 python scripts/freeze_demo.py                    # after changing the engine or the scenario
 ```
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the tests on Ubuntu and macOS
-(Python 3.11 and 3.12) and a judge run: one install command, `plumbline demo --replay` compared
-with [`demo/expected_output.txt`](demo/expected_output.txt), the solo demo, a read-only
-inspection of the committed store, and a reproducible `plumbline bench`.
+CI ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) installs all three packages and runs their
+tests and the combined demo on Ubuntu (Python 3.11 and 3.13) and macOS (3.12).
 
 ## License
 

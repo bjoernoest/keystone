@@ -75,6 +75,32 @@ points, dynamic-call "unknown" nodes) plus pip packages and their transitive req
 Then `keystone blast pkg:<name>` shows what a package change can reach. All edges are static, so results are
 `may` targets, never `must`.
 
+## Reuse functions instead of writing them again
+
+These commands read Python, JavaScript and TypeScript projects directly. They need no store and never run your
+project's code. JavaScript and TypeScript need Node and TypeScript 5 or 6, in the project or
+installed globally. TypeScript 7 has no compiler API to call; add version 6 next to it with
+`npm install --save-dev @typescript/typescript6`. Python alone needs none of this.
+
+```bash
+keystone find "round an invoice total"    # is there already a function for this?
+keystone callers billing.round_total      # who uses it, including uses that could not be settled
+keystone duplicates                       # functions with the same or nearly the same body
+```
+
+The index is brought up to date on every call; `.keystone/` only holds a cache. With the `PostToolUse` hook in
+[`skill/claude-settings.example.json`](../skill/claude-settings.example.json), Claude Code also tells the agent when a function it just added is
+identical to an existing one, very similar, or named almost the same. It warns and never blocks, because similar code can be intended.
+
+Calls are followed through imports, `self`, base classes, and variables whose class follows from an assignment or a type
+annotation. For JavaScript and TypeScript the compiler's
+type checker does this. Any other method call is listed as a *possible* use of every function with that name, so types make the
+result sharper. In `ingest-repo` graphs those are `MAY_CALL` edges: outside the blast radius, but reported next to it.
+
+Limits: Python, JavaScript and TypeScript only, without `.vue` and `.svelte` files; minified and very large files are skipped, and
+`ingest-repo` graphs hold Python only. `find` compares words, not meaning. Copies are recognised by their code, so two different ways to do the same
+thing are missed unless their names are alike. Uses through `getattr`, configuration files or other repositories are not seen.
+
 ## Uncertainty is explicit
 
 Every edge is either **observed** at runtime or **statically inferred**. Blast radius has two modes:
@@ -222,7 +248,7 @@ the test subject. Tests verify both corpora end to end.
 
 ## Submission
 
-[SUBMISSION.md](SUBMISSION.md) contains the project description, Relate capabilities, the
+[SUBMISSION.md](../SUBMISSION.md) contains the project description, Relate capabilities, the
 Relate/NetworkX division, uncertainty model, AI-assisted development disclosure, and judge setup.
 
 ## Tests

@@ -1,2 +1,10 @@
 __pycache__/
 *.py[cod]
+bench/gate/results-scripted*
+*.egg-info/
+.venv/
+.pytest_cache/
+.hypothesis/
+.env
+.keystone/
+demo/langgraph_upgrade/.wheels/

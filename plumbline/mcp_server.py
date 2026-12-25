@@ -21,6 +21,7 @@ import inspect
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from . import guard
 from .core import ACTIONS, DEFAULT_LEASE, Plumbline, PlumblineError
 
 INSTRUCTIONS = """\
@@ -32,6 +33,8 @@ Plumbline is memory that knows when it is stale. Use it like this:
 - After re-reading a source, call `verify(id, still_true)`. If a new fact disproves an assumption, call `contradict`.
 - In a team, call `next_step(agent)` and do exactly what it returns (it claims the item for you), then
   `complete` tasks or `verify` assumptions. Repeat until it says idle.
+- Pass `affects` (files or patterns) to `assume`, `decide` and `add_task`, or call `affects(id, files)`. Edits to
+  those files can then be refused while what they depend on is weak. When that happens, check it; do not work around it.
 - `why(id)` explains what something rests on and how it changed.
 - Before trying an approach, `recall(query, kinds=["Lesson"])`; when one fails, record it with `lesson`.
 - When you are stuck on something only someone else can settle, `ask` (with `blocks` for the tasks it holds up).
@@ -43,6 +46,10 @@ Plumbline is memory that knows when it is stale. Use it like this:
 - `next_step` returns the item with its context (why it is up, sources to read, notes from other
   agents, previous output for a redo). Use `note` to tell other agents what they need to know.
 """
+
+# Tools that cannot change which files are guarded.
+NO_GUARD_CHANGE = {"recall", "why", "riskiest", "next_step", "claim", "release", "note", "notices", "status", "audit",
+                   "query", "questions", "ask", "dismiss_question", "handoff", "handoffs"}
 
 _WRITE = re.compile(r"\b(CREATE|MERGE|SET|DELETE|DETACH|REMOVE|DROP|LOAD|CALL|FOREACH|ALTER|GRANT)\b", re.I)
 
@@ -90,6 +97,8 @@ def build_server(rx: Plumbline) -> MCPServer:
                 result = fn(*args, **kwargs)
             except (PlumblineError, ValueError) as e:
                 raise ToolError(str(e)) from e
+            if fn.__name__ not in NO_GUARD_CHANGE:
+                guard.refresh(rx)
             if agent:
                 rx.heartbeat(agent)
                 if isinstance(result, dict) and "notices" not in result:
@@ -104,16 +113,24 @@ def build_server(rx: Plumbline) -> MCPServer:
         mcp.tool()(guarded)
         return fn
 
+    guard.refresh(rx)
+
     # ------------------------------------------------------------------ memory
-    def sources_of(files, urls, user, derived_from, origin=None) -> list:
-        return [rx.file(f, origin) for f in files or []] + [rx.url(u, origin) for u in urls or []] + \
+    def sources_of(files, urls, user, derived_from, origin=None, quote=None, symbol=None) -> list:
+        if (quote or symbol) and len(files or []) + len(urls or []) != 1:
+            raise ToolError("quote and symbol need exactly one file or url")
+        if symbol and urls:
+            raise ToolError("symbol needs a Python file")
+        return [rx.file(f, origin, quote, symbol) for f in files or []] + \
+            [rx.url(u, origin, quote) for u in urls or []] + \
             [rx.user(t) for t in user or []] + list(derived_from or [])
 
     @tool
     def remember(text: str, files: list[str] | None = None, urls: list[str] | None = None,
                  user: list[str] | None = None, derived_from: list[str] | None = None,
                  agent: str | None = None, confidence: float | None = None,
-                 origin: str | None = None) -> dict[str, Any]:
+                 origin: str | None = None, quote: str | None = None,
+                 symbol: str | None = None) -> dict[str, Any]:
         """Store a fact with the sources it rests on.
 
         files: paths relative to the project root; urls: http(s) pages; user: statements the user made;
@@ -122,8 +139,12 @@ def build_server(rx: Plumbline) -> MCPServer:
         (0 to 1) when you are not sure. If the files or urls only repeat something published elsewhere
         (a press release, a paper), pass origin: its DOI, URL or name. Sources with one origin count as
         one line of evidence.
+
+        With one file or url, say which part the fact rests on, so edits elsewhere do not make it stale:
+        quote (the exact words, enough to carry the meaning) or symbol (a function, class or constant in a
+        Python file, e.g. "Session.refresh").
         """
-        return {"id": rx.remember(text, sources_of(files, urls, user, derived_from, origin), agent, confidence=confidence)}
+        return {"id": rx.remember(text, sources_of(files, urls, user, derived_from, origin, quote, symbol), agent, confidence=confidence)}
 
     @tool
     def lesson(tried: str, outcome: str, files: list[str] | None = None, urls: list[str] | None = None,
@@ -161,21 +182,30 @@ def build_server(rx: Plumbline) -> MCPServer:
 
     # ------------------------------------------------------------ coordination
     @tool
-    def assume(text: str, supported_by: list[str] | None = None) -> dict[str, Any]:
-        """Record an assumption supported by fact ids."""
-        return {"id": rx.assume(text, supported_by or [])}
+    def assume(text: str, supported_by: list[str] | None = None,
+               affects: list[str] | None = None) -> dict[str, Any]:
+        """Record an assumption supported by fact ids. affects: files that depend on it."""
+        return {"id": rx.assume(text, supported_by or [], affects)}
+
+    @tool
+    def affects(id: str, files: list[str]) -> dict[str, Any]:
+        """Say which files depend on a fact, assumption, decision or task: paths or patterns relative to the
+        project root ("src/auth.py", "src/auth/", "src/**/*.sql"). Replaces the earlier list; [] clears it."""
+        return rx.affects(id, files)
 
     @tool
     def decide(text: str, rests_on: list[str], supersedes: str | None = None, rationale: str | None = None,
-               alternatives: list[str] | None = None) -> dict[str, Any]:
+               alternatives: list[str] | None = None, affects: list[str] | None = None) -> dict[str, Any]:
         """Record a decision resting on assumption/decision ids; optionally replace an invalid decision.
-        Say why (rationale) and what you rejected (alternatives, e.g. "Graphly: no free tier")."""
-        return {"id": rx.decide(text, rests_on, supersedes, rationale, alternatives)}
+        Say why (rationale) and what you rejected (alternatives, e.g. "Graphly: no free tier").
+        affects: files that depend on it (a replacement keeps the old decision's files unless you pass some)."""
+        return {"id": rx.decide(text, rests_on, supersedes, rationale, alternatives, affects)}
 
     @tool
-    def add_task(text: str, implements: str, depends_on: list[str] | None = None) -> dict[str, Any]:
-        """Add a task implementing a decision, optionally after other tasks."""
-        return {"id": rx.add_task(text, implements, depends_on or [])}
+    def add_task(text: str, implements: str, depends_on: list[str] | None = None,
+                 affects: list[str] | None = None) -> dict[str, Any]:
+        """Add a task implementing a decision, optionally after other tasks. affects: the files it will change."""
+        return {"id": rx.add_task(text, implements, depends_on or [], affects)}
 
     @tool
     def contradict(fact: str, assumption: str) -> dict[str, Any]:
@@ -315,7 +345,7 @@ def build_server(rx: Plumbline) -> MCPServer:
     return mcp
 
 
-TOOLS = ("remember", "recall", "check", "verify", "why", "assume", "decide", "add_task", "contradict",
+TOOLS = ("remember", "recall", "check", "verify", "why", "assume", "affects", "decide", "add_task", "contradict",
          "next_step", "claim", "release", "complete", "retitle", "riskiest", "status", "audit", "query", "note", "notices",
          "forget", "lesson", "ask", "answer", "dismiss_question", "questions", "handoff", "handoffs")
 assert set(ACTIONS) == {"redo_task", "verify", "do_task"}

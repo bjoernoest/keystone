@@ -22,7 +22,7 @@ keystone-judge = "scripts.judge:main"
 packages = ["keystone", "keystone.adapters", "scripts"]
 
 [tool.setuptools.package-data]
-keystone = ["static/*.html"]
+keystone = ["static/*.html", "static/*.cjs"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

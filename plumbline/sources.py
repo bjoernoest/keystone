@@ -25,6 +25,7 @@ _FURNITURE = re.compile(r"<(head|script|style|nav|header|footer|aside|form|noscr
 SKETCH_BINS = 128
 SKETCH_WORDS = 20_000
 _sketches: dict[str, str | None] = {}  # address -> sketch of the text last fetched by hash_url
+_last_page: dict[str, str] = {}  # only the latest page: anchors are compared right after the fetch
 # Indentation/line layout carries meaning in these formats: normalise line endings and trailing
 # whitespace only, instead of collapsing all whitespace.
 _STRUCTURED_SUFFIXES = frozenset({
@@ -40,26 +41,34 @@ class SourceSpec:
     kind: str  # file | url | user | task
     ref: str
     origin: str | None = None  # where the content comes from, if not from ``ref`` itself
+    quote: str | None = None   # the words in the source that a fact rests on
+    symbol: str | None = None  # or the Python function, class or constant (see plumbline.anchors)
 
     @property
     def hashed(self) -> bool:
         return self.kind in ("file", "url")
 
 
-def file(path: str, origin: str | None = None) -> SourceSpec:
-    return SourceSpec("file", str(path), origin or None)
+def file(path: str, origin: str | None = None, quote: str | None = None, symbol: str | None = None) -> SourceSpec:
+    """A file. ``quote`` or ``symbol`` narrows the fact to that part, so other edits do not make it stale."""
+    if quote and symbol:
+        raise ValueError("give a quote or a symbol, not both")
+    if symbol and Path(path).suffix.lower() not in (".py", ".pyi"):
+        raise ValueError("symbol anchors work for Python files only; use a quote")
+    return SourceSpec("file", str(path), origin or None, quote or None, symbol or None)
 
 
-def url(address: str, origin: str | None = None) -> SourceSpec:
+def url(address: str, origin: str | None = None, quote: str | None = None) -> SourceSpec:
     """A web page. Only http(s) is accepted: urllib would also open file: and ftp: URLs.
 
     ``origin`` names where the content comes from when the page only repeats it: a DOI, the URL of the
     press release or paper, or a name. Keystone counts sources with one origin as one line.
+    ``quote`` narrows the fact to those words, so other edits to the page do not make it stale.
     """
     scheme = urllib.parse.urlsplit(address).scheme.lower()
     if scheme not in URL_SCHEMES:
         raise ValueError(f"unsupported URL {address!r}: only http and https pages can be a source")
-    return SourceSpec("url", address, origin or None)
+    return SourceSpec("url", address, origin or None, quote or None)
 
 
 def user(statement: str) -> SourceSpec:
@@ -109,6 +118,7 @@ def hash_url(address: str, timeout: float = 10.0) -> str | None:
 
     None means "unknown", not "changed": a network blip must not make memory stale.
     """
+    _last_page.clear()
     if urllib.parse.urlsplit(address).scheme.lower() not in URL_SCHEMES:
         return None
     try:
@@ -118,7 +128,21 @@ def hash_url(address: str, timeout: float = 10.0) -> str | None:
     except Exception:
         return None
     _sketches[address] = text_sketch(html.unescape(_TAGS.sub(" ", _article(body))))
-    return digest(html.unescape(_TAGS.sub(" ", body)))
+    text = html.unescape(_TAGS.sub(" ", body))
+    _last_page[address] = text
+    return digest(text)
+
+
+def source_text(spec: SourceSpec, root: Path) -> str | None:
+    """The text ``hash_source`` just hashed, or None if it cannot be read."""
+    if spec.kind == "url":
+        return _last_page.get(spec.ref)
+    if spec.kind != "file":
+        return None
+    try:
+        return (root / spec.ref).read_bytes().decode("utf-8", errors="replace")
+    except OSError:
+        return None
 
 
 def _article(body: str) -> str:

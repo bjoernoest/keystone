@@ -25,6 +25,11 @@ memories. A fact without a source can never be flagged as stale. If a page only
 repeats something published elsewhere, pass `origin` (its DOI, URL or name), so that copies
 are not counted as independent evidence.
 
+With one file or page, pass `quote` (the exact words, enough to carry the meaning) or, for
+Python, `symbol` (`refresh`, `Session.ttl`). Then only an edit to that part makes the fact
+stale. After you `verify` a fact whose quote is gone, `remember` the same text with the new
+quote.
+
 ## Before answering from memory
 
 Call `recall(query)`. Every result has a `status`:
@@ -35,6 +40,22 @@ Call `recall(query)`. Every result has a `status`:
 
 When asked why you believe something, call `why(id)`: it shows the sources and
 how the memory changed over time.
+
+## Files that depend on a belief
+
+When code rests on something that could turn out wrong, say so: pass `affects=["src/auth/"]` to `assume`,
+`decide` or `add_task`, or call `affects(id, files)`. Paths are relative to the project root.
+
+If an edit is refused with "Plumbline blocked this edit", the message names the belief and its sources.
+Read them, call `verify` (or `decide(..., supersedes=...)` for an invalid decision), then retry. Never verify
+something you did not check, and do not write the file another way, such as through the shell.
+
+## Before writing a new function
+
+In a Python, JavaScript or TypeScript project with the `keystone` command, look first: `keystone find "round an invoice total"`. Use or extend what
+is there. Before changing or removing a function, run `keystone callers <name>` and look at the possible uses too: they are
+method calls whose class could not be worked out. If a message says that a function you just wrote looks like another one,
+compare the two. Keep both only for a reason, and tell the user what it is.
 
 ## Lessons, questions and handoffs
 

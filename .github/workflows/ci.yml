@@ -14,9 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-latest, python: "3.11"}
-          - {os: ubuntu-latest, python: "3.13"}
-          - {os: macos-latest, python: "3.12"}
+          - {os: ubuntu-latest, python: "3.11", typescript: "typescript@5"}
+          - {os: ubuntu-latest, python: "3.13", typescript: "typescript@7 @typescript/typescript6"}
+          - {os: macos-latest, python: "3.12", typescript: "typescript@6"}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -25,11 +25,20 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e '.[dev]' -e './keystone-project[dev]' -e './foreman-project[dev]'
+      - name: Download the libraries the demos compare (without them their tests are skipped)
+        run: |
+          for spec in langgraph==0.2.76 langgraph==0.6.11 langgraph==1.0.0 langgraph-prebuilt==0.6.4 langgraph-prebuilt==1.0.0 langchain==1.0.0; do
+            python -m pip download "$spec" --no-deps -q -d "demo/langgraph_upgrade/.wheels/$spec"
+          done
       - name: Plumbline and demos
         run: python -m pytest -v -o faulthandler_timeout=120
+      - name: Install the TypeScript compiler for Keystone's function index
+        run: npm install --global ${{ matrix.typescript }}
       - name: Keystone
         if: ${{ !cancelled() }}
         working-directory: keystone-project
+        env:
+          KEYSTONE_REQUIRE_JS: "1"  # fail, do not skip, when the compiler is missing
         run: python -m pytest -q -o faulthandler_timeout=120
       - name: Foreman
         if: ${{ !cancelled() }}
