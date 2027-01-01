@@ -216,9 +216,9 @@ def test_public_web(monkeypatch):
     url, web = f"http://127.0.0.1:{s.server_port}/x", lookup.PublicWeb()
     replies[:] = [404]
     assert web.get(url) is None
-    replies[:] = [429]
+    replies[:] = [429, 500]
     assert web.get(url) == b"{}" and 7 in waits
-    replies[:] = [500] * 9
+    replies[:] = [403] * 9
     for _ in range(5):
         with pytest.raises(lookup.Unreachable):
             web.get(url)
