@@ -17,14 +17,14 @@ button:hover,button:focus-visible{border-color:var(--ink)}
 #findings button{display:block;width:100%;text-align:left;margin:6px 0;padding:8px 12px;font-size:1rem}#findings b{color:var(--bad)}
 #graph{position:relative;display:grid;grid-template-columns:5fr 5fr 3fr;gap:0 72px;margin-top:8px}
 #graph svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#graph path{fill:none;stroke:var(--mute);stroke-width:1.2;opacity:.45}#graph path.model{stroke-dasharray:5 4}
+#graph path{fill:none;stroke:var(--mute);stroke-width:1.2;opacity:.45}#graph path.failed{stroke:var(--bad);stroke-dasharray:2 4;opacity:.9}#graph path.failed.on{stroke:var(--bad)}#graph path.model{stroke-dasharray:5 4}
 #graph path.on{stroke:var(--ink);opacity:1;stroke-width:2}#graph path.off{opacity:.08}
 .col h3{font-size:.875rem;color:var(--mute);font-weight:600;margin:0 0 6px}
 .node{position:relative;display:block;width:100%;text-align:left;margin:0 0 8px;padding:6px 10px;border-left:4px solid var(--c);font-size:.875rem;line-height:1.4}
 .node.off{opacity:.3}.node.on{background:var(--hot)}.node .id{color:var(--c);font-weight:700}.node .tag{color:var(--bad);font-weight:600}
 .Claim{--c:var(--claim)}.Result{--c:var(--result)}.Paper{--c:var(--paper)}.Dataset{--c:var(--data)}
 #detail{position:sticky;bottom:0;background:var(--card);border:1px solid var(--line);border-radius:8px 8px 0 0;padding:12px 16px;max-height:45vh;overflow:auto;box-shadow:0 -4px 16px #0002}
-#detail li{margin:4px 0}#detail li button{padding:1px 8px;margin-left:6px}#detail select{font:inherit;font-size:.875rem;max-width:100%}
+.bad{color:var(--bad)}#detail li{margin:4px 0}#detail li button{padding:1px 8px;margin-left:6px}#detail select{font:inherit;font-size:.875rem;max-width:100%}
 @media(max-width:760px){#graph{display:block}#graph svg{display:none}.col{margin-bottom:20px}}
 </style>
 </head>
@@ -33,7 +33,7 @@ button:hover,button:focus-visible{border-color:var(--ink)}
 <h2>Look at these first</h2><div id="findings"></div>
 <h2>What carries the most weight</h2><div id="weight"></div>
 <h2>The graph</h2>
-<p class="small mute">Select a box to see what it rests on and what rests on it. Dashed lines are proposals of the model that nobody has confirmed.</p>
+<p class="small mute">Select a box to see what it rests on and what rests on it. Dashed lines are proposals of the model that nobody has confirmed. Red dotted lines are citations that did not hold.</p>
 <p><button id="clear">Show everything</button> <button id="save">Download corrected graph</button> <span class="small mute" id="edits" role="status"></span></p>
 <div id="graph"><svg aria-hidden="true"></svg></div>
 <div id="detail" hidden aria-live="polite"></div>
@@ -101,7 +101,7 @@ function draw() {
     const A = boxes.get(a).getBoundingClientRect(), B = boxes.get(b).getBoundingClientRect(), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
     const same = Math.abs(A.left - B.left) < 4, x1 = A.right - o.left, y1 = A.top + A.height / 2 - o.top, x2 = (same ? B.right : B.left) - o.left, y2 = B.top + B.height / 2 - o.top;
     p.setAttribute("d", same ? `M${x1},${y1} C${x1 + 36},${y1} ${x2 + 36},${y2} ${x2},${y2}` : `M${x1},${y1} C${x1 + 36},${y1} ${x2 - 36},${y2} ${x2},${y2}`);
-    p.setAttribute("class", (x.by === "model" ? "model " : "") + (on ? (on.has(a) && on.has(b) ? "on" : "off") : "")); svg.append(p);
+    p.setAttribute("class", (x.by === "model" ? "model " : x.by !== "author" && x.check && ["different", "contradicted"].includes(x.check.verdict) ? "failed " : "") + (on ? (on.has(a) && on.has(b) ? "on" : "off") : "")); svg.append(p);
   }
   for (const [id, b] of boxes) { b.classList.toggle("on", id === picked); b.classList.toggle("off", !!on && !on.has(id)); }
 }
@@ -120,8 +120,10 @@ function detail(id) {
   if (x.read_from) d.append(el("p", "Read from " + x.read_from, "small mute"));
   const ul = el("ul", null, "small");
   for (const l of links().filter(l => l.a === id)) {
-    const t = nodes.get(l.b).item, li = el("li", (list.length > 1 ? label(l.owner.id) + " " : "") + (l.rel === "uses" ? "uses " : "supported by ") + label(l.b) + ": " + words(t).slice(0, 180) + " (" + ({model: "proposed by the model", citation: "cited in the sentence", author: "confirmed"}[l.x.by] || l.x.by) + ")");
-    if (l.x.by !== "author") { const y = el("button", "Confirm"); y.onclick = () => { l.x.by = "author"; changed(); }; li.append(y); }
+    const t = nodes.get(l.b).item, li = el("li", (list.length > 1 ? label(l.owner.id) + " " : "") + (l.rel === "uses" ? "uses " : l.x.by !== "author" && l.x.check && ["different", "contradicted"].includes(l.x.check.verdict) ? "cites " : "supported by ") + label(l.b) + ": " + words(t).slice(0, 180) + " (" + ({model: "proposed by the model", citation: "cited in the sentence", author: "confirmed"}[l.x.by] || l.x.by) + ")");
+    const k = l.x.check, held = {supported: "The cited paper says so", different: "The cited paper says something different", contradicted: "The cited paper contradicts this"};
+    if (k) li.append(el("div", (held[k.verdict] || "Could not check: " + (k.why || "unknown")) + (k.quote ? ": \u201c" + k.quote + "\u201d (" + k.where + ", " + k.read + ")" : ".") + (k.difference ? " " + k.difference : ""), k.verdict === "different" || k.verdict === "contradicted" ? "bad" : "mute"));
+    if (l.x.by !== "author") { const y = el("button", k && ["different", "contradicted"].includes(k.verdict) ? "Count it anyway" : "Confirm"); y.onclick = () => { l.x.by = "author"; changed(); }; li.append(y); }
     const no = el("button", "Remove"); no.onclick = () => { l.owner[l.rel].splice(l.owner[l.rel].indexOf(l.x), 1); changed(); }; li.append(no); ul.append(li);
   }
   for (const m of list) if (m.same_as && r) {

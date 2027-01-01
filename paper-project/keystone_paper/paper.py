@@ -38,6 +38,11 @@ def link(to: str, by: str, note: str = "") -> dict:
     return {"to": to, "by": by, **({"note": note} if note else {})}
 
 
+def failed(x: dict) -> bool:
+    """A citation that did not hold when it was compared with the cited paper. An author's confirmation overrules the check."""
+    return x.get("by") != "author" and x.get("check", {}).get("verdict") in ("different", "contradicted")
+
+
 def validate(paper: object) -> dict:
     """Checks a file that people edit by hand, and says exactly what is wrong."""
     if not isinstance(paper, dict) or paper.get("format") != FORMAT:
@@ -68,6 +73,8 @@ def validate(paper: object) -> dict:
                     if not isinstance(x, dict) or kinds.get(x.get("to")) not in targets:
                         raise GraphError(f"{item['id']}: '{rel}' points to {x.get('to') if isinstance(x, dict) else x!r}, "
                                          f"which is not a known {' or '.join(t.lower() for t in targets)}")
+                    if not isinstance(x.get("check", {}), dict):
+                        raise GraphError(f"{item['id']}: 'check' must be an object")
             same = item.get("same_as")
             if same and (kind != "Claim" or kinds.get(same) != "Claim"):
                 raise GraphError(f"{item['id']}: 'same_as' points to {same!r}, which is not a claim")
@@ -114,7 +121,7 @@ DEPENDS = Policy(support_edges=("SUPPORTED_BY", "SHOWN_IN"), ancestry_edges=("US
 
 
 def build(paper: dict, path: str = ":memory:", flat: bool = False) -> EvidenceGraph:
-    """Load the paper into Keystone. A retracted paper is kept as a node but gives no support.
+    """Load the paper into Keystone. A retracted paper is kept as a node but gives no support, and so is a citation that failed.
 
     ``flat`` links each claim straight to the results and papers it reaches through other claims. Scores use that form:
     a claim that follows from a well supported claim has all of its evidence, not one line through it.
@@ -141,7 +148,7 @@ def build(paper: dict, path: str = ":memory:", flat: bool = False) -> EvidenceGr
     for c in paper["claims"]:
         for x in c["supported_by"]:
             to = top.get(x["to"], x["to"])
-            if to != top[c["id"]] and to not in retracted:
+            if to != top[c["id"]] and to not in retracted and not failed(x):
                 support[top[c["id"]]].setdefault(to, (c["quote"], x.get("by", "author")))
     for cid, direct in support.items():
         reach, todo = dict(direct), [x for x in direct if x in support] if flat else []

@@ -9,8 +9,10 @@ from . import __version__, cited, report
 from .checks import recheck, score
 from .extract import chunks, read_cited_paper, read_paper
 from .llm import CHUNK, Model, ModelError, choose
+from .lookup import HOSTS, PublicWeb, Web
 from .paper import GraphError, build, load, save
 from .read import Draft, DraftError, read_draft
+from .text import short
 
 
 def say(text: str) -> None:
@@ -34,27 +36,59 @@ def summary(paper: dict, result: dict, out: Path) -> None:
     print(f"\nOpen {out / 'report.html'} (or report.md). The graph is {out / 'paper-graph.json'}.")
 
 
-def run(draft_path: Path, model: Model, size: int, out: Path, folder: Path | None, retractions: bool) -> dict:
+def run(draft_path: Path, model: Model, size: int, out: Path, folder: Path | None, retractions: bool,
+        web: Web | None = None) -> dict:
+    """``web`` is given when citations are to be looked up."""
     graph = out / "paper-graph.json"
     draft = read_draft(draft_path)
-    say(f"The text goes to: {model.goes_to}" + (". DOIs of the references go to api.crossref.org" if retractions else ""))
+    say(f"The text goes to: {model.goes_to}")
+    if web:
+        say(f"The reference list goes to: {HOSTS}")
+    elif retractions:
+        say("DOIs of the references go to: api.crossref.org")
     paper = read_paper(draft, model, size, say)
+    texts: dict[str, Draft] = {}
     if folder:
         pairs, problems = cited.match(folder, paper["papers"], say)
         paper["notes"] += [f"Cited paper not used: {p}" for p in problems]
         for item, text in pairs:
+            texts[item["id"]] = text
             say(f"Reading cited paper {text.name}")
             try:
                 read_cited_paper(paper, item, text, model, size, say)
             except ModelError as e:
                 paper["notes"].append(f"Cited paper not used: {text.name}: {e}")
-    if retractions:
+    if web:
+        cited.check_citations(paper, draft, texts, model, size, web, say)
+    elif retractions:
         say("Asking Crossref about retractions")
         cited.check_retractions(paper, say=say)
     out.mkdir(parents=True, exist_ok=True)
     save(paper, graph)
     summary(paper, write(paper, draft, out), out)
     return paper
+
+
+def cmd_references(a: argparse.Namespace) -> int:
+    draft, web = read_draft(a.draft), PublicWeb()
+    if not draft.refs:
+        raise DraftError(f"{a.draft.name}: no reference list was recognised")
+    say(f"The reference list goes to: {HOSTS}. No model is used.")
+    titles = {"ok": "fits", "details": "DETAILS DIFFER", "doi-wrong": "DOI BELONGS TO ANOTHER PAPER", "doi-missing": "DOI DOES NOT EXIST",
+              "not-found": "NOT FOUND", "elsewhere": "DOI exists, registered outside Crossref, details not compared", "unchecked": "could not check"}
+    bad = 0
+    for ref in draft.refs.values():
+        item = {"id": "paper:" + ref.id, "text": ref.text, "doi": ref.doi}
+        work = cited.check_reference(item, web)
+        if work:
+            cited.note_updates(item, work)
+        r = item["reference"]
+        bad += r["status"] in ("details", "doi-wrong", "doi-missing", "not-found") or bool(item.get("retracted"))
+        print(f"{ref.id}: {titles[r['status']]}{', RETRACTED' if item.get('retracted') else ''}. {short(ref.text)}")
+        for line in r["problems"] + (["registered: " + r["registered"]] if r.get("registered") and r["status"] != "ok" else []):
+            print(f"    {line}")
+    print(f"\n{len(draft.refs)} references, {bad} to look at.")
+    return 0
 
 
 def cmd_read(a: argparse.Namespace) -> int:
@@ -64,7 +98,8 @@ def cmd_read(a: argparse.Namespace) -> int:
         return 2
     if a.cited and not a.cited.is_dir():
         raise DraftError(f"no such folder: {a.cited}")
-    run(a.draft, choose(a.llm, a.model, a.base_url), a.chunk or CHUNK[a.llm], out, a.cited, a.check_retractions)
+    run(a.draft, choose(a.llm, a.model, a.base_url), a.chunk or CHUNK[a.llm], out, a.cited, a.check_retractions,
+        PublicWeb() if a.check_citations else None)
     return 0
 
 
@@ -117,10 +152,11 @@ def cmd_recheck(a: argparse.Namespace) -> int:
 
 
 def cmd_demo(a: argparse.Namespace) -> int:
-    from .demo import Prepared, folder
-    say("Example with an invented paper and prepared answers. No model is used and nothing is sent.")
+    from .demo import Prepared, PreparedWeb, folder
+    say("Example with an invented paper and prepared answers. No model is used and nothing is sent, "
+        "also where the steps below name an address.")
     out = a.out or Path("paper-demo")
-    paper = run(folder() / "draft.md", Prepared(), 40_000, out, folder() / "cited", False)
+    paper = run(folder() / "draft.md", Prepared(), 40_000, out, folder() / "cited", False, PreparedWeb())
     print("\nIf Table 2 is redone, these sentences need another look:")
     for x in recheck(paper, ["Table 2"])["sentences"]:
         print(f"{x['id']:>4}  {x['section']}: {x['quote']}")
@@ -139,6 +175,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--base-url", help="address of the server, such as http://gpu01:8000/v1")
     s.add_argument("--cited", type=Path, metavar="FOLDER", help="files of cited papers, to find out which data they rest on")
     s.add_argument("--check-retractions", action="store_true", help="send the DOIs of the references to api.crossref.org")
+    s.add_argument("--check-citations", action="store_true", help="look up every cited reference, and compare your claims with "
+                   "the free text or abstract of the papers they cite. Sends the reference list to public registries")
     s.add_argument("--chunk", type=int, help="characters per request; lower it for a small context window")
     s.add_argument("--out", type=Path, help="output folder (default: next to the draft)")
     s.add_argument("--force", action="store_true", help="replace an existing graph")
@@ -147,6 +185,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("draft", type=Path)
     s.add_argument("--chunk", type=int, default=24_000)
     s.set_defaults(fn=cmd_outline)
+    s = sub.add_parser("references", help="check the reference list against Crossref, without a model")
+    s.add_argument("draft", type=Path)
+    s.set_defaults(fn=cmd_references)
     s = sub.add_parser("score", help="score a graph again after corrections, without a model")
     s.add_argument("graph", type=Path)
     s.add_argument("--draft", type=Path, help="also check numbers, and sentences that are gone from the draft")

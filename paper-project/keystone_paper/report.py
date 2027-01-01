@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 from importlib import resources
 
+from .text import short
+
 CLAIM_LIMITS = ("Links between claims and evidence are the model's proposals until you confirm them. "
                 "The scores count separate sources of evidence. They do not say whether a claim is true.")
 
@@ -35,7 +37,7 @@ def markdown(paper: dict, result: dict) -> str:
         out.append("Nothing was flagged.")
     out += ["", "## What carries the most weight", ""]
     for k in result["keystones"][:5]:
-        out.append(f"- **{k['name'][:160]}** ({k['kind'].lower()}): without it, {k['targets_affected']} "
+        out.append(f"- **{short(k['name'], 160)}** ({k['kind'].lower()}): without it, {k['targets_affected']} "
                    f"claim{'s lose' if k['targets_affected'] != 1 else ' loses'} support ({', '.join(k['targets'])}).")
     if not result["keystones"]:
         out.append("No single result, dataset or cited paper stands out.")
@@ -44,12 +46,13 @@ def markdown(paper: dict, result: dict) -> str:
     for r in result["claims"]:
         where = ", ".join(dict.fromkeys(r["stated_in"]))
         out.append(f"| {r['id']} | {r['quote'].replace('|', '/')} | {where} | {len(r['evidence'])} | {support(r)} |")
+    out += _citations(paper)
     notes = [n for n in paper["notes"] if n not in unread]
     if result["unused_results"]:
         notes.append(f"Results no claim was linked to: {', '.join(result['unused_results'])}.")
     if paper["rejected"]:
         notes.append(f"Thrown away from the model's answers: {len(paper['rejected'])}, because the text does not say it word for word.")
-    judged = [(p["text"][:70], x["to"]) for p in paper["papers"] for x in p["uses"] if x.get("match")]
+    judged = [(short(p["text"]), x["to"]) for p in paper["papers"] for x in p["uses"] if x.get("match")]
     notes += [f"Judged by the model to be the same data as {d}, please check: {t}" for t, d in judged]
     unknown = sum(not p["uses"] for p in paper["papers"])
     if unknown:
@@ -58,6 +61,22 @@ def markdown(paper: dict, result: dict) -> str:
     if unchecked:
         notes.append(f"{unchecked} cited papers were not checked for retraction.")
     return "\n".join(out + (["", "## Limits of this run", "", *[f"- {n}" for n in notes]] if notes else [])) + "\n"
+
+
+def _citations(paper: dict) -> list[str]:
+    """What the cited papers say, next to what they are cited for."""
+    names = {p["id"]: p["text"] for p in paper["papers"]}
+    checked = [(c, x) for c in paper["claims"] for x in c["supported_by"] if x.get("check")]
+    if not checked:
+        return []
+    out = ["", "## Citations compared with the cited papers", "", "The verdicts are the model's. The quoted sentences are from the cited papers, "
+           "word for word.", ""]
+    for c, x in checked:
+        k = x["check"]
+        verdict = {"supported": "says so", "different": "says something different", "contradicted": "contradicts it"}.get(k["verdict"], "could not check")
+        says = f"\u201c{k['quote']}\u201d ({k['where']}, {k['read']})" if k.get("quote") else k.get("why", "") + "."
+        out.append(f"- {c['id']} and {short(names[x['to']])}: **{verdict}**. {says}" + (f" {k['difference']}" if k.get("difference") else ""))
+    return out
 
 
 def html(paper: dict, result: dict) -> str:

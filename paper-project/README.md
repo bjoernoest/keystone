@@ -9,6 +9,7 @@ It finds:
 - numbers in the abstract that stand nowhere else in the draft
 - several references, or a reference and your own result, that rest on the same data
 - claims backed by reviews only, and citations of retracted papers
+- references that do not exist or have wrong details, and cited papers that do not say what they are cited for (optional)
 - the one dataset or result that most claims depend on
 - every sentence that needs another look when a figure, a dataset or a cited paper changes
 
@@ -62,7 +63,40 @@ keystone-paper read draft.docx --llm ollama --model <name> --cited papers/ --che
   each of them rests on. Files are matched by title or DOI, or by name: `12.pdf` is reference 12, `smith2020.pdf` is that BibTeX key.
 - `--check-retractions` sends the DOIs in your reference list to Crossref. It is off unless you ask for it.
 
-Without these, the data behind a cited paper is **unknown**, and the report says so instead of guessing. Four citations with
+### Check the citations
+
+```bash
+# Is every reference real and right? No model needed.
+keystone-paper references draft.docx
+
+# Also: does each cited paper say what you cite it for?
+keystone-paper read draft.docx --llm ollama --model <name> --check-citations
+```
+
+**The reference.** Title, first author and year are compared with the record in Crossref. You see DOIs that do not exist, DOIs that
+belong to another paper, wrong details, and references that nobody has registered. "Not found" does not mean invented: books, theses and
+older papers are often missing from Crossref. Journal, volume and pages are not compared.
+
+**The content.** For each claim, the program finds the cited paper's text: your own file in `--cited` first, then the open-access full text
+in Europe PMC, then the abstract. Your model compares the two, and the report shows both sentences side by side:
+
+| Verdict | Meaning |
+|---|---|
+| says so | the cited paper supports it |
+| says something different | another species, a weaker effect, only a correlation |
+| contradicts it | the cited paper says the opposite |
+| could not check | no free text, nothing found, or the model gave no sentence that stands in the paper |
+
+A verdict without a word-for-word sentence from the cited paper is not accepted. A citation that fails no longer counts as support, and the
+report shows how much evidence the claim has left. If you disagree, choose "Count it anyway" in `report.html`.
+When the full text was read and the sentence cites only that paper, a percentage or decimal number missing there is reported too.
+
+This sends your reference list to Crossref, doi.org and Europe PMC. Your own sentences go only to the model you chose. The check also covers
+retractions. It asks the model about once per cited paper, so it takes longer.
+
+### Without these
+
+Without the text of a cited paper, the data behind it is **unknown**, and the report says so instead of guessing. Four citations with
 unknown data show as "1 to 4" independent sources.
 
 ## Correct the graph
@@ -105,4 +139,7 @@ Result  --SHOWN_IN-->  Figure or table
   `"aliases"` of the first in `paper-graph.json`, or link the paper to the right dataset in the report.
 - The number check compares the abstract with the whole text. It does not notice a number that also appears elsewhere in another meaning.
 - Every citation in the sentence of a claim counts as support unless the model says it was cited for another reason.
+- The comparison with cited papers is the model's judgement, and it has not been measured yet. Read the two sentences before you change a citation.
+  Only claims in the graph are compared, not every sentence with a citation.
+- Most papers outside open access are compared by their abstract. An abstract can support a claim, but it cannot show that a paper lacks it.
 - Footnotes, equations and text inside images are not read.

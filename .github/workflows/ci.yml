@@ -50,6 +50,13 @@ jobs:
         run: |
           python -m pytest -q -o faulthandler_timeout=120
           keystone-paper demo --out "$RUNNER_TEMP/paper-demo"
+      - name: Keystone for papers, with Crossref and Europe PMC (may fail when a service is down)
+        if: ${{ !cancelled() && matrix.python == '3.13' }}
+        continue-on-error: true
+        working-directory: paper-project
+        env:
+          KEYSTONE_PAPER_LIVE: "1"
+        run: python -m pytest -q -s -k live_services
       - name: Combined demo
         if: ${{ !cancelled() }}
         run: python demo/run_all.py

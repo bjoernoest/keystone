@@ -16,6 +16,11 @@ def clean(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def short(text: str, length: int = 90) -> str:
+    """Cut at a word, for lists."""
+    return text if len(text) <= length else text[:length].rsplit(" ", 1)[0].rstrip(" ,;:(") + "\u2026"
+
+
 def find_quote(quote: str, text: str) -> tuple[int, int] | None:
     """Where ``quote`` stands in ``text``, word for word. Only spacing, quote marks and dashes may differ.
 

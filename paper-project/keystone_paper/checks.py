@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from keystone import blast_radius, independent_support, keystones
 
-from .paper import DEPENDS, KNOWN, POSSIBLE, build, groups
+from .paper import DEPENDS, KNOWN, POSSIBLE, build, failed, groups
 from .read import Draft
-from .text import numbers, sentence_span
+from .text import numbers, sentence_span, short
 
 
 def score(paper: dict, draft: Draft | None = None) -> dict:
@@ -46,10 +46,22 @@ def _score(paper: dict, draft: Draft | None, g, flat) -> dict:
                      "low": max(low.lines, min(1, high.lines)), "high": high.lines, "data": low.roots,
                      "unknown": [x for x in evidence if x in high.roots]})
         if retracted:
-            find("retracted", "Rests on a retracted paper", "Cites " + "; ".join(papers[x]["text"][:110] for x in retracted)
+            find("retracted", "Rests on a retracted paper", "Cites " + "; ".join(short(papers[x]["text"], 110) for x in retracted)
                  + ". It is not counted as support.", cid, *retracted)
+        wrong = [(c, x) for c in same for x in c["supported_by"] if failed(x) and x["to"] not in retracted]
+        for c, x in wrong:
+            k, left = x["check"], len(evidence)
+            find(k["verdict"], "The cited paper contradicts this" if k["verdict"] == "contradicted" else "The cited paper says something different",
+                 f"{short(papers[x['to']]['text'])} says: \u201c{k['quote']}\u201d ({k['where']}, {k['read']}). "
+                 + (k["difference"].rstrip(".") + ". " if k.get("difference") else "")
+                 + f"Not counted as support; {left or 'no'} other piece{'s' if left != 1 else ''} of evidence left.", c["id"], x["to"])
+        for c in same:
+            for x in c["supported_by"]:
+                if x.get("check", {}).get("numbers") and not failed(x):
+                    find("cited-number", f"{', '.join(x['check']['numbers'])} is not in the cited paper",
+                         f"The full text of {short(papers[x['to']]['text'])} does not hold this number.", c["id"], x["to"])
         background = all(c["role"] in ("introduction", "methods", "other") for c in same)
-        if not direct and not retracted:
+        if not direct and not retracted and not wrong:
             if background:
                 find("uncited", "Statement without a source", "No citation and no result of this paper stands behind it.", cid)
             else:
@@ -76,7 +88,15 @@ def _score(paper: dict, draft: Draft | None, g, flat) -> dict:
             find("concern", "A cited paper carries an expression of concern", papers[concern[0]]["text"][:140], cid, *concern)
     for p in papers.values():
         if p.get("retracted") and not any(p["id"] in f["ids"] for f in findings):
-            find("retracted", "A retracted paper is cited", p["text"][:140], p["id"])
+            find("retracted", "A retracted paper is cited", short(p["text"], 140), p["id"])
+    for p in papers.values():
+        r = p.get("reference", {})
+        if title := {"doi-wrong": "The DOI belongs to another paper", "doi-missing": "This DOI does not exist",
+                     "not-found": "Reference not found", "details": "Details of a reference differ"}.get(r.get("status")):
+            more = ["registered: " + r["registered"]] if r.get("registered") else []
+            if r["status"] == "not-found":
+                more = ["Crossref has no paper that fits. Books, theses and older papers are often missing there, so look it up by hand"]
+            find("reference", title, "; ".join(r["problems"] + more) + ("." if r["problems"] + more else ""), p["id"])
     if paper.get("citations_without_reference"):
         find("missing-reference", "Citations without an entry in the reference list", ", ".join(paper["citations_without_reference"]))
     if draft:
@@ -86,7 +106,7 @@ def _score(paper: dict, draft: Draft | None, g, flat) -> dict:
     ranked = [{**r.as_dict(), "name": names.get(r.node, r.text)} for r in
               keystones(flat, targets=targets, candidates=[d["id"] for d in paper["datasets"]] + list(papers) +
                         [r["id"] for r in paper["results"]], policy=POSSIBLE, limit=8)]
-    order = ["retracted", "unsupported", "circular", "number", "one-source", "shared-source", "review", "concern", "uncited",
+    order = ["retracted", "contradicted", "different", "reference", "cited-number", "unsupported", "circular", "number", "one-source", "shared-source", "review", "concern", "uncited",
              "missing-reference", "changed"]
     main = {r["id"] for r in rows if r["main"]}
     findings.sort(key=lambda f: (order.index(f["kind"]), not main & set(f["ids"])))

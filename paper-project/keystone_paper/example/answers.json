@@ -46,5 +46,19 @@
     {"when": "200 lines from the Nordic", "answer": {"review": false, "datasets": [{"name": "Nordic Barley Panel", "quote": "We analysed root depth and yield of 200 lines from the Nordic Barley Panel grown in 2014.", "same_as": null}]}},
     {"when": "Yield records and root scores", "answer": {"review": false, "datasets": [{"name": "Nordic Barley Panel", "quote": "Yield records and root scores were taken from the Nordic Barley Panel.", "same_as": "D2"}]}},
     {"when": "9,000 markers", "answer": {"review": false, "datasets": [{"name": "the Nordic Barley Panel", "quote": "Root depth of the Nordic Barley Panel was tested against 9,000 markers.", "same_as": null}]}}
-  ]
+  ],
+  "compare": [
+    {"claim": "Root depth is a main", "answer": {"verdict": "supported", "quote": "Lines with deeper roots lost less yield in the dry season.", "difference": ""}},
+    {"claim": "Root depth is a main", "answer": {"verdict": "supported", "quote": "Deep roots went along with stable yield in three dry field seasons.", "difference": ""}},
+    {"claim": "Root depth is a main", "answer": {"verdict": "different", "quote": "All plants were watered, so this study says nothing about drought tolerance.", "difference": "The study did not test drought."}},
+    {"claim": "Deep rooting also helped", "answer": {"verdict": "supported", "quote": "Lines with deeper roots lost less yield in the dry season.", "difference": ""}},
+    {"claim": "Deep rooting also helped", "answer": {"verdict": "supported", "quote": "Deep roots went along with stable yield in three dry field seasons.", "difference": ""}}
+  ],
+  "registry": {
+    "10.5555/invented.0001": {"title": ["Root depth predicts barley yield under drought"], "author": [{"family": "Halvorsen"}], "issued": {"date-parts": [[2016]]}, "container-title": ["Invented J Crop Sci"]},
+    "10.5555/invented.0002": {"title": ["Deep roots and yield stability in spring barley"], "author": [{"family": "Mikkola"}], "issued": {"date-parts": [[2018]]}, "container-title": ["Invented Field Stud"]},
+    "10.5555/invented.0003": {"title": ["A genome scan for root depth in barley"], "author": [{"family": "Brandt"}], "issued": {"date-parts": [[2019]]}, "container-title": ["Invented Genet Lett"]},
+    "10.5555/invented.0004": {"title": ["Breeding for roots: a review"], "author": [{"family": "Lindqvist"}], "issued": {"date-parts": [[2020]]}, "container-title": ["Invented Rev Plant Breed"]},
+    "10.5555/invented.0005": {"title": ["Scoring roots in soil cores"], "author": [{"family": "Saar"}], "issued": {"date-parts": [[2013]]}, "container-title": ["Invented Methods"]}
+  }
 }

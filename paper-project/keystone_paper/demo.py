@@ -5,7 +5,9 @@ import json
 import re
 from importlib import resources
 from pathlib import Path
+from urllib.parse import unquote
 
+from .compare import COMPARE
 from .extract import CITED, ITEMS
 
 
@@ -28,6 +30,10 @@ class Prepared:
             return json.dumps({k: [x for x in a[k] if x["quote"] in prompt or x.get("always")] for k in ("claims", "results", "datasets")})
         if system == CITED:
             return json.dumps(next((x["answer"] for x in a["cited"] if x["when"] in prompt), {"review": False, "datasets": []}))
+        if system == COMPARE:
+            asked = dict(re.findall(r"^(C\d+) (.*)$", prompt, re.M))
+            return json.dumps({"checks": [{"id": i, **x["answer"]} for x in a["compare"] for i, line in asked.items()
+                                          if x["claim"] in line and x["answer"]["quote"] in prompt]})
         ids = {}
         for line in re.findall(r"^([CRD]\d+) (.*)$", prompt, re.M):
             for key, quote in a["keys"].items():
@@ -43,3 +49,16 @@ class Prepared:
                      "same_as": ids.get(x.get("same_as")), "not_support": x.get("not_support", []),
                      "uses": [ids[i] for i in x.get("uses", []) if i in ids]})
         return json.dumps(out)
+
+
+class PreparedWeb:
+    """An invented registry for the invented references."""
+
+    def __init__(self, answers: dict | None = None):
+        self.works = (answers or json.loads((folder() / "answers.json").read_text("utf-8")))["registry"]
+
+    def get(self, url: str) -> bytes | None:
+        doi = unquote(url.rsplit("/works/", 1)[-1])
+        if "/works/" in url and doi in self.works:
+            return json.dumps({"message": {"DOI": doi, **self.works[doi]}}).encode()
+        return b"{}" if "?" in url else None

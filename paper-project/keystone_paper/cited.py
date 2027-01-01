@@ -8,9 +8,13 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
+from .compare import citing, compare
+from .extract import read_cited_paper
+from .llm import Model, ModelError
+from .lookup import Unreachable, Web, check_reference, find_text
 from .paper import name_key
 from .read import Draft, DraftError, read_cited
-from .text import find_doi
+from .text import find_doi, short
 
 KINDS = (".pdf", ".docx", ".tex", ".md", ".markdown", ".txt")
 
@@ -49,6 +53,47 @@ def _fetch(url: str) -> dict:
 _WITHDRAWN = ("retraction", "withdrawal", "removal")
 
 
+def note_updates(p: dict, work: dict, say: Callable[[str], None] = lambda s: None) -> None:
+    kinds = [str(u.get("type", "")) for u in work.get("updated-by") or []]
+    p["retracted"] = any(k in _WITHDRAWN for k in kinds)
+    if "expression_of_concern" in kinds:
+        p["concern"] = True
+    if p["retracted"]:
+        say(f"  retracted: {short(p['text'])}")
+
+
+def check_citations(paper: dict, draft: Draft, texts: dict[str, Draft], model: Model, size: int, web: Web,
+                    say: Callable[[str], None] = lambda s: None) -> None:
+    """Look up every cited reference, then compare each claim with the papers it cites. ``texts`` are files the user gave."""
+    for n, p in enumerate(paper["papers"], 1):
+        say(f"Checking reference {n} of {len(paper['papers'])}: {short(p['text'], 70)}")
+        work = check_reference(p, web)
+        if work:
+            note_updates(p, work, say)
+        pairs = citing(paper, p)
+        if not pairs:
+            continue
+        text, kind, why = texts.get(p["id"]), "full text", "no free text or abstract was found"
+        if not text and p["reference"]["status"] != "not-found":
+            doi = str((work or {}).get("DOI", "")).lower() or (p.get("doi") if p["reference"]["status"] == "elsewhere" else "")
+            try:
+                found = find_text(doi, web, work)
+                if found:
+                    text, kind = found
+            except Unreachable as e:
+                why = str(e)
+        if not text:
+            for _, x in pairs:
+                x["check"] = {"verdict": "unchecked", "why": why}
+            continue
+        compare(paper, draft, p, text, kind, model, size, say)
+        if kind == "full text" and p["id"] not in texts and not p["uses"]:
+            try:
+                read_cited_paper(paper, p, text, model, size, say)
+            except ModelError as e:
+                say(f"  its data was not read: {e}")
+
+
 def check_retractions(paper: dict, fetch: Callable[[str], dict] = _fetch, say: Callable[[str], None] = lambda s: None) -> None:
     """Sends the DOIs of the references, and nothing else, to api.crossref.org."""
     failed = 0
@@ -66,12 +111,7 @@ def check_retractions(paper: dict, fetch: Callable[[str], dict] = _fetch, say: C
             if failed == 3 and all(x.get("retracted") is None for x in paper["papers"]):
                 break  # no connection: do not wait for every reference
             continue
-        kinds = [str(u.get("type", "")) for u in work.get("updated-by") or []]
-        p["retracted"] = any(k in _WITHDRAWN for k in kinds)
-        if "expression_of_concern" in kinds:
-            p["concern"] = True
-        if p["retracted"]:
-            say(f"  retracted: {p['text'][:90]}")
+        note_updates(p, work, say)
     unknown = sum(p.get("retracted") is None for p in paper["papers"])
     if unknown:
         paper["notes"].append(f"Retractions: no answer for {unknown} of {len(paper['papers'])} cited papers"

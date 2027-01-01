@@ -51,11 +51,12 @@ def kinds(p):
 
 
 def test_the_example_shows_every_planted_problem(paper, draft):
-    quote = {c["id"]: c["quote"] for c in paper["claims"]}
+    quote = {x["id"]: x.get("quote") or x["text"] for x in paper["claims"] + paper["papers"]}
     got = {(f["kind"], quote[f["ids"][0]][:24]) for f in score(paper, draft)["findings"]}
     assert got == {("unsupported", "DRO-b has no cost in wet"), ("circular", "Breeders can use DRO-b w"), ("circular", "Because the allele is sa"),
                    ("number", "The allele raised grain "), ("one-source", "Deep rooting also helped"), ("one-source", "Root depth is a main det"),
-                   ("review", "Deep rooting is a promis"), ("uncited", "Yield losses from drough")}
+                   ("review", "Deep rooting is a promis"), ("uncited", "Yield losses from drough"),
+                   ("different", "Root depth is a main det"), ("reference", "Saar E. Scoring roots in")}
 
 
 def test_invented_quotes_are_thrown_away(paper):
