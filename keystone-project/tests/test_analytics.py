@@ -77,3 +77,16 @@ def test_self_links_and_unknown_ids_are_rejected():
         assert "cannot link" in str(e)
     else:
         raise AssertionError("unknown id must be rejected")
+
+
+def test_keystones_cache_respects_limit():
+    g = EvidenceGraph()
+    for i in range(6):
+        g.add_node(f"C{i}", "Claim")
+        g.add_node(f"D{i}", "Dataset")
+        g.add_edge(f"C{i}", "SUPPORTED_BY", f"D{i}")
+    assert len(keystones(g, limit=3)) == 3
+    assert len(keystones(g, limit=10)) == 6
+    keystones(g, limit=10).clear()                                  # callers cannot damage the cache
+    assert len(keystones(g, limit=10)) == 6
+    assert keystones(g, candidates=[]) == []

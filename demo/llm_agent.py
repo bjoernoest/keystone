@@ -129,7 +129,8 @@ class Workspace:
     """The agent's sandbox: a private copy of the app, with the libraries readable next to it."""
 
     def __init__(self, root: Path, site: Path, app_src: Path = APP_SRC) -> None:
-        self.work, self.site = root / "work", site
+        # Resolved, because resolve() compares with resolved paths: on macOS the temp folder is a symlink.
+        self.work, self.site = root.resolve() / "work", site.resolve()
         shutil.rmtree(self.work, ignore_errors=True)
         for part in ("app", "tests"):
             shutil.copytree(app_src / part, self.work / part, ignore=shutil.ignore_patterns("__pycache__"))

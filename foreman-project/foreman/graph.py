@@ -16,6 +16,7 @@ Core edges (dependent -> what it rests on):
 - REQUIRES: action -> assumption, action -> action
 - VALIDATED_BY: assumption -> check
 - SUPPORTS / REFUTES: evidence -> assumption
+- PREVIOUSLY_SUPPORTS / PREVIOUSLY_REFUTES: evidence -> assumption, from before the evidence changed
 - PRODUCED_BY: evidence -> check
 - IMPLEMENTS: action -> goal
 - RESULT_OF: outcome -> action

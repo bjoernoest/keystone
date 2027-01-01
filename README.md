@@ -4,8 +4,8 @@
 
 **Keystone tells an AI agent when the evidence behind a claim is thinner than it looks.**
 
-Five citations can be one line of evidence: five pages quoting the same press release, or five docs
-pages on one host. Keystone counts the *independent* lines of support from graph structure (node-disjoint
+Five citations can be one line of evidence: five sites carrying the same press release, or five docs
+pages from one vendor. Keystone counts the *independent* lines of support from graph structure (node-disjoint
 paths to distinct roots, no LLM involved), finds the single node whose failure removes the most support,
 and computes the blast radius of a change through code and dependencies.
 
@@ -35,7 +35,7 @@ and files a question when it is weak. Foreman reads that and decides. Weak suppo
 
 ## Setup
 
-Python 3.11 or newer (tested on 3.13). Relate is `relate-db` 1.5 and 1.6 tested (any `>=1.3,<2`). No server, no account.
+Python 3.11 or newer (tested on 3.11 and 3.13). Relate is `relate-db` 1.5 and 1.6 tested (any `>=1.3,<2`). No server, no account.
 
 ```bash
 git clone https://github.com/bjoernoest/keystone.git
@@ -155,7 +155,7 @@ foreman-project/    Foreman: plan graph and verify/act/replan/stop gate
 plumbline/          Plumbline: stale-aware memory, CLI, MCP server
 demo/               run_all.py, live.py (dashboard server), llm_agent.py, langgraph_upgrade/,
                     legacy_app/ and legacy_solution/ (the migration demo)
-docs/               WALKTHROUGH.md, VIDEO_SCRIPT.md, PLUMBLINE.md, MANUAL.md, VSCODE.md
+docs/               WALKTHROUGH.md, PLUMBLINE.md, MANUAL.md, VSCODE.md
 tests/              unit, propagation, MCP, e2e, demo tests
 ```
 

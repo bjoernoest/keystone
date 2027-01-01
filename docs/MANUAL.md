@@ -74,7 +74,8 @@ Every dependency edge points **from the dependent to what it rests on**. Ids loo
 
 Plumbline does not judge content. It tracks provenance and notices when a source changes.
 
-1. When a fact is remembered with a file or URL, Plumbline stores a SHA-256 hash of the source.
+1. When a fact is remembered with a file or URL, Plumbline stores a SHA-256 hash of the source. With `--quote`
+   or `--symbol` it also stores the part the fact rests on; edits to other parts then leave the fact valid.
    Prose (Markdown, text, HTML) is normalised by collapsing whitespace, so rewrapping a document is not
    a change. Code and config files (`.py`, `.yaml`, `.json`, `.toml`, `.sh`, ...) keep their line layout:
    only line endings and trailing whitespace are normalised, so an indentation change is a real change.
@@ -223,7 +224,7 @@ a pre-commit hook.
 pip install /path/to/plumbline
 mkdir -p .plumbline .claude/skills/plumbline
 cp /path/to/plumbline/skill/SKILL.md .claude/skills/plumbline/SKILL.md
-cp /path/to/plumbline/skill/hooks/session-start.sh .plumbline/session-start.sh
+cp /path/to/plumbline/skill/hooks/session-start.sh /path/to/plumbline/skill/hooks/pre-edit.py .plumbline/
 claude mcp add plumbline -- plumbline --store .plumbline/memory.rl serve-mcp
 ```
 
@@ -249,6 +250,33 @@ What happens then:
 Any MCP client works the same way; the server command is
 `plumbline --store .plumbline/memory.rl serve-mcp` (stdio). For VS Code (agent mode),
 see [VSCODE.md](VSCODE.md).
+
+### 4.3 Block edits that rest on a weak belief
+
+An agent can ignore advice in its context. The `PreToolUse` hook in
+[`skill/claude-settings.example.json`](../skill/claude-settings.example.json) refuses the edit instead, but only
+for files that depend on the belief in question:
+
+```bash
+plumbline assume "Sessions stay under 8 hours" --supported-by f-1 --affects src/auth/ --affects "migrations/*.sql"
+plumbline affects d-6 src/billing.py          # or later; no files clears the list
+plumbline guard                               # what is blocked now, and why
+```
+
+| What the file depends on | Edit |
+| --- | --- |
+| A stale fact or assumption | blocked until `verify` |
+| An invalid decision | blocked until it is replaced with `decide --supersedes`, which takes over its files |
+| An unverified assumption with no evidence left, lost evidence, or only copies of one source (needs `keystone`) | blocked until `verify`, or an independent source |
+| An unverified assumption with a single source | allowed |
+| A verified belief, or nothing declared | allowed |
+
+Patterns are relative to the project root: `*` stays within a folder, `**` crosses folders, and a trailing `/`
+means everything below. The verdict is kept in `<store>.guard.json`, written by whichever process holds the
+store, so the hook works while the MCP server runs and needs nothing but Python 3.
+
+Limits: a changed source counts only after `check` has seen it. The hook covers the editing tools, not shell commands
+that write files. With a shared server on another machine there is no local guard file, so nothing is blocked.
 
 ---
 
@@ -505,7 +533,7 @@ Global options go **before** the command: `plumbline [--store FILE] [--root DIR]
 | Command | Arguments | Does |
 | --- | --- | --- |
 | `init` | | Create the store. |
-| `remember TEXT` | `--from PATH`, `--url URL`, `--user STATEMENT`, `--derived FACT_ID` (all repeatable), `--agent NAME`, `--confidence 0..1` | Store a fact with its sources. |
+| `remember TEXT` | `--from PATH`, `--url URL`, `--user STATEMENT`, `--derived FACT_ID` (all repeatable), `--quote TEXT` or `--symbol NAME` (with one file or URL), `--origin DOI/URL/NAME`, `--agent NAME`, `--confidence 0..1` | Store a fact with its sources. |
 | `lesson TRIED OUTCOME` | same source options as `remember`, `--agent`, `--confidence` | Record a dead end. |
 | `ask TEXT` | `--about ID …`, `--blocks TASK_ID …`, `--agent NAME` | Record an open question. |
 | `answer ID [TEXT]` | `--fact FACT_ID`, `--from/--url/--user`, `--agent NAME` | Answer a question with a new or an existing fact. |
@@ -526,7 +554,9 @@ Global options go **before** the command: `plumbline [--store FILE] [--root DIR]
 | `complete ID` | `--agent NAME`, `--output TEXT` (repeatable) | Finish a claimed task. |
 | `assume TEXT` | `--supported-by FACT_ID …` | Record an assumption. |
 | `decide TEXT` | `--rests-on ID …`, `--supersedes ID`, `--rationale TEXT`, `--alternative TEXT` (repeatable) | Record a decision. |
-| `add-task TEXT` | `--implements DECISION`, `--depends-on TASK …` | Add a task. |
+| `add-task TEXT` | `--implements DECISION`, `--depends-on TASK …`, `--affects PATH` (repeatable; also on `assume` and `decide`) | Add a task. |
+| `affects ID [PATH …]` | | Say which files depend on a node; no paths clears the list. |
+| `guard` | | List the files that must not be edited yet, and why. |
 | `contradict FACT ASSUMPTION` | | A fact disproves an assumption. |
 | `note ID TEXT` | `--agent NAME` | Leave a note on a node. |
 | `notices` | `--agent NAME`, `--peek` | Show (and mark read) unread notices. |
@@ -556,9 +586,10 @@ Every tool also accepts `agent` (renews that agent's claims and attaches its not
 | `check` | | `{changed_sources, stale, at_risk, unreachable?}` |
 | `verify` | `id`, `still_true`, `note?`, `agent?`, `confidence?` | `{id, status, cleared}` or `{…, invalidated, reopened}` / `{…, stale}` |
 | `why` | `id`, `history_limit?` (20) | `{chain, edges, history, history_total}` |
-| `assume` | `text`, `supported_by?` | `{id}` |
-| `decide` | `text`, `rests_on`, `supersedes?`, `rationale?`, `alternatives?` | `{id}` |
-| `add_task` | `text`, `implements`, `depends_on?` | `{id}` |
+| `assume` | `text`, `supported_by?`, `affects?` | `{id}` |
+| `affects` | `id`, `files` | `{id, affects}` |
+| `decide` | `text`, `rests_on`, `supersedes?`, `rationale?`, `alternatives?`, `affects?` | `{id}` |
+| `add_task` | `text`, `implements`, `depends_on?`, `affects?` | `{id}` |
 | `contradict` | `fact`, `assumption` | `{invalidated, reopened, untouched_open}` |
 | `next_step` | `agent`, `lease_seconds?` (300), `accept?` | `{action, id, kind, text, until, context, notices}` or `{action: "idle", notices}` |
 | `claim` | `agent`, `id`, `lease_seconds?` | `{claimed, until}` or `{claimed: false, reason}` |

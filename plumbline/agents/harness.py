@@ -94,9 +94,11 @@ class Sequencer:
         async with self._cond:
             if self.replay is not None:
                 try:
-                    await asyncio.wait_for(self._cond.wait_for(
-                        lambda: len(self.order) < len(self.replay) and self.replay[len(self.order)] == agent),
-                        self.timeout)
+                    # asyncio.timeout, not wait_for: on Python 3.11 wait_for waits in a second task,
+                    # which can deadlock on the condition's lock when several agents are cancelled.
+                    async with asyncio.timeout(self.timeout):
+                        await self._cond.wait_for(
+                            lambda: len(self.order) < len(self.replay) and self.replay[len(self.order)] == agent)
                 except TimeoutError:
                     pos = len(self.order)
                     want = self.replay[pos] if pos < len(self.replay) else "(end of recording)"

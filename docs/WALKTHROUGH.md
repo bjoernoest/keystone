@@ -1,7 +1,6 @@
 # Walkthrough
 
-A guided tour of the live dashboard. It takes about five minutes. For how to read each panel, see
-[VIDEO_SCRIPT.md](VIDEO_SCRIPT.md).
+A guided tour of the live dashboard. It takes about five minutes.
 
 ## Start it
 
