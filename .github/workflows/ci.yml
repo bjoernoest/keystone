@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e '.[dev]' -e './keystone-project[dev]' -e './foreman-project[dev]'
+      - run: pip install -e '.[dev]' -e './keystone-project[dev]' -e './foreman-project[dev]' -e './paper-project[dev]'
       - name: Download the libraries the demos compare (without them their tests are skipped)
         run: |
           for spec in langgraph==0.2.76 langgraph==0.6.11 langgraph==1.0.0 langgraph-prebuilt==0.6.4 langgraph-prebuilt==1.0.0 langchain==1.0.0; do
@@ -44,6 +44,12 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: foreman-project
         run: python -m pytest -q -o faulthandler_timeout=120
+      - name: Keystone for papers
+        if: ${{ !cancelled() }}
+        working-directory: paper-project
+        run: |
+          python -m pytest -q -o faulthandler_timeout=120
+          keystone-paper demo --out "$RUNNER_TEMP/paper-demo"
       - name: Combined demo
         if: ${{ !cancelled() }}
         run: python demo/run_all.py

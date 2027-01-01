@@ -1,0 +1,174 @@
+"""keystone-paper: read a draft, score it, and see what to check again after a change."""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from . import __version__, cited, report
+from .checks import recheck, score
+from .extract import chunks, read_cited_paper, read_paper
+from .llm import CHUNK, Model, ModelError, choose
+from .paper import GraphError, build, load, save
+from .read import Draft, DraftError, read_draft
+
+
+def say(text: str) -> None:
+    print(text, file=sys.stderr, flush=True)
+
+
+def write(paper: dict, draft: Draft | None, out: Path) -> dict:
+    result = score(paper, draft)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "report.md").write_text(report.markdown(paper, result), "utf-8")
+    (out / "report.html").write_text(report.html(paper, result), "utf-8")
+    return result
+
+
+def summary(paper: dict, result: dict, out: Path) -> None:
+    print(f"\n{len(result['claims'])} claims, {len(result['findings'])} things to look at:")
+    for f in result["findings"]:
+        print(f"  {f['title']}" + (f"  [{', '.join(x.removeprefix('paper:') for x in f['ids'][:4])}]" if f["ids"] else ""))
+    if any(n.startswith("NOT ") for n in paper["notes"]):
+        print("\nPart of the draft was not read. See the top of the report.")
+    print(f"\nOpen {out / 'report.html'} (or report.md). The graph is {out / 'paper-graph.json'}.")
+
+
+def run(draft_path: Path, model: Model, size: int, out: Path, folder: Path | None, retractions: bool) -> dict:
+    graph = out / "paper-graph.json"
+    draft = read_draft(draft_path)
+    say(f"The text goes to: {model.goes_to}" + (". DOIs of the references go to api.crossref.org" if retractions else ""))
+    paper = read_paper(draft, model, size, say)
+    if folder:
+        pairs, problems = cited.match(folder, paper["papers"], say)
+        paper["notes"] += [f"Cited paper not used: {p}" for p in problems]
+        for item, text in pairs:
+            say(f"Reading cited paper {text.name}")
+            try:
+                read_cited_paper(paper, item, text, model, size, say)
+            except ModelError as e:
+                paper["notes"].append(f"Cited paper not used: {text.name}: {e}")
+    if retractions:
+        say("Asking Crossref about retractions")
+        cited.check_retractions(paper, say=say)
+    out.mkdir(parents=True, exist_ok=True)
+    save(paper, graph)
+    summary(paper, write(paper, draft, out), out)
+    return paper
+
+
+def cmd_read(a: argparse.Namespace) -> int:
+    out = a.out or a.draft.with_name(a.draft.stem + "-evidence")
+    if (out / "paper-graph.json").exists() and not a.force:
+        say(f"{out / 'paper-graph.json'} exists and may hold your corrections. Use another --out, or --force to replace it.")
+        return 2
+    if a.cited and not a.cited.is_dir():
+        raise DraftError(f"no such folder: {a.cited}")
+    run(a.draft, choose(a.llm, a.model, a.base_url), a.chunk or CHUNK[a.llm], out, a.cited, a.check_retractions)
+    return 0
+
+
+def cmd_outline(a: argparse.Namespace) -> int:
+    d = read_draft(a.draft)
+    last = None
+    for p in d.passages:
+        if (p.section, p.role) != last:
+            last = (p.section, p.role)
+            same = [q for q in d.passages if (q.section, q.role) == last]
+            print(f"{p.section or '(no heading)'}  [{p.role}]  {len(same)} passages, {sum(len(q.text) for q in same)} characters")
+    marks = [c for p in d.passages for c in d.cites(p)]
+    print(f"\nFigures and tables: {', '.join(d.labels) or 'none'}")
+    print(f"References: {len(d.refs)}. Citation marks: {len(marks)}, of which {sum(bool(c.missing) for c in marks)} point to no reference.")
+    print(f"Parts sent to the model: {len(chunks(d.passages, a.chunk))} of up to {a.chunk} characters")
+    for n in d.notes:
+        print("Note: " + n)
+    return 0
+
+
+def cmd_score(a: argparse.Namespace) -> int:
+    paper = load(a.graph)
+    draft = read_draft(a.draft) if a.draft else None
+    out = a.out or a.graph.parent
+    if a.db:
+        if a.db.exists():
+            raise GraphError(f"{a.db} exists already")
+        build(paper, str(a.db)).close()
+    result = write(paper, draft, out)
+    if out / "paper-graph.json" != a.graph:
+        save(paper, out / "paper-graph.json")
+    if not draft:
+        say("Without --draft, the numbers in the abstract are not checked.")
+    summary(paper, result, out)
+    return 0
+
+
+def cmd_recheck(a: argparse.Namespace) -> int:
+    paper = load(a.graph)
+    try:
+        r = recheck(paper, a.changed)
+    except KeyError as e:
+        names = sorted({f for x in paper["results"] for f in x.get("shown_in", [])}) + [d["name"] for d in paper["datasets"]]
+        raise GraphError(f"{e.args[0]!r} is not in the graph. Known figures, tables and data: {', '.join(names) or 'none'}") from e
+    if not r["sentences"]:
+        print("No claim or result in the graph rests on it.")
+    for x in r["sentences"]:
+        print(f"{x['id']:>4}  {x['section']}: {x['quote']}")
+    return 0
+
+
+def cmd_demo(a: argparse.Namespace) -> int:
+    from .demo import Prepared, folder
+    say("Example with an invented paper and prepared answers. No model is used and nothing is sent.")
+    out = a.out or Path("paper-demo")
+    paper = run(folder() / "draft.md", Prepared(), 40_000, out, folder() / "cited", False)
+    print("\nIf Table 2 is redone, these sentences need another look:")
+    for x in recheck(paper, ["Table 2"])["sentences"]:
+        print(f"{x['id']:>4}  {x['section']}: {x['quote']}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="keystone-paper", description="See what each claim in a paper draft really rests on.")
+    p.add_argument("--version", action="version", version=__version__)
+    sub = p.add_subparsers(dest="command", required=True)
+    s = sub.add_parser("read", help="read a draft with your own model and write the graph and the report")
+    s.add_argument("draft", type=Path, help="Word, LaTeX, Markdown or plain text file")
+    s.add_argument("--llm", required=True, choices=list(CHUNK), help="ollama: local. openai: any compatible server. "
+                   "anthropic: the API. claude: your own Claude Code")
+    s.add_argument("--model", help="model name as the server knows it")
+    s.add_argument("--base-url", help="address of the server, such as http://gpu01:8000/v1")
+    s.add_argument("--cited", type=Path, metavar="FOLDER", help="files of cited papers, to find out which data they rest on")
+    s.add_argument("--check-retractions", action="store_true", help="send the DOIs of the references to api.crossref.org")
+    s.add_argument("--chunk", type=int, help="characters per request; lower it for a small context window")
+    s.add_argument("--out", type=Path, help="output folder (default: next to the draft)")
+    s.add_argument("--force", action="store_true", help="replace an existing graph")
+    s.set_defaults(fn=cmd_read)
+    s = sub.add_parser("outline", help="show what is read from a draft, without a model")
+    s.add_argument("draft", type=Path)
+    s.add_argument("--chunk", type=int, default=24_000)
+    s.set_defaults(fn=cmd_outline)
+    s = sub.add_parser("score", help="score a graph again after corrections, without a model")
+    s.add_argument("graph", type=Path)
+    s.add_argument("--draft", type=Path, help="also check numbers, and sentences that are gone from the draft")
+    s.add_argument("--out", type=Path)
+    s.add_argument("--db", type=Path, help="also save the graph as a Relate database at this new path")
+    s.set_defaults(fn=cmd_score)
+    s = sub.add_parser("recheck", help="list the sentences that rest on a figure, table, dataset, result or cited paper")
+    s.add_argument("graph", type=Path)
+    s.add_argument("changed", nargs="+", help='for example "Figure 3"')
+    s.set_defaults(fn=cmd_recheck)
+    s = sub.add_parser("demo", help="run an invented example without a model")
+    s.add_argument("--out", type=Path)
+    s.set_defaults(fn=cmd_demo)
+    a = p.parse_args(argv)
+    if getattr(a, "chunk", None) is not None and a.chunk < 1000:
+        p.error("--chunk must be at least 1000")
+    try:
+        return a.fn(a)
+    except (DraftError, GraphError, ModelError, OSError) as e:
+        say(f"keystone-paper: {e}")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

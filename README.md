@@ -43,6 +43,9 @@ pip install -e . -e keystone-project -e foreman-project
 PyPI names of the layers: `keystone-graph`, `plumbline-graph`, `foreman-graph`
 (imports `keystone`, `plumbline`, `foreman`). The three are installed from this repo.
 
+Optional, for research groups: [paper-project/](paper-project/) reads a paper draft with your own model and shows what
+each claim rests on. It uses the analytics core and changes nothing in it: `pip install -e keystone-project -e paper-project`.
+
 ## Try it (no API key needed)
 
 **1. The gate changes its mind (about 10 s).**
