@@ -145,6 +145,7 @@ def check_reference(item: dict, web: Web) -> dict | None:
         found = _search(text, web)
         if found:
             work, r, problems = found
+            item["doi_right"] = r["doi"]
             if wrong:
                 result(wrong[0], [f"the reference fits doi:{r['doi']}"], wrong[1])
             else:

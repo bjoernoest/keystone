@@ -35,6 +35,7 @@ class Draft:
     refs: dict[str, Ref] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
     sha256: str = ""
+    title: str = ""
 
     def __post_init__(self) -> None:
         self._cites: dict[str, list[Citation]] = {}
@@ -82,6 +83,8 @@ class _Builder:
 
     def heading(self, title: str, depth: int = 1) -> None:
         role = role_of(title)
+        if not role and not self.draft.title and not self.draft.passages:
+            self.draft.title = clean(title)
         if role and (depth <= self.depth or self.role == "other"):
             self.role, self.depth = role, depth
         elif depth <= self.depth:
@@ -278,6 +281,7 @@ def _latex(text: str, path: Path) -> Draft:
             r = plain_ref(_untex(body.replace("\\end{thebibliography}", "").replace("\\newblock", " ")), i)
             refs[key] = Ref(key, r.text, None, r.surname, r.year, r.doi)
         text = text.replace(m[0], "")
+    b.draft.title = clean(_untex(_argument(text, "title")))
     if m := re.search(r"\\begin\{document\}", text):
         text = text[m.end():]
     text = text.split("\\end{document}")[0]
@@ -387,6 +391,8 @@ def _docx(path: Path) -> Draft:
         name = s.find(_W + "name")
         if name is not None and (m := re.match(r"heading (\d)", name.get(_W + "val", "").lower())):
             level[s.get(_W + "styleId", "")] = int(m[1])
+        elif name is not None and name.get(_W + "val", "").lower() == "title":
+            level[s.get(_W + "styleId", "")] = 1
     if footnotes is not None and len(footnotes) > 2:
         b.draft.notes.append("Footnotes in the Word file were not read.")
 

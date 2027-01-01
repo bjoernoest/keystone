@@ -15,6 +15,7 @@ button{font:inherit;font-size:.875rem;color:var(--ink);background:var(--card);bo
 button:hover,button:focus-visible{border-color:var(--ink)}
 .warn{border:1px solid var(--bad);border-radius:8px;padding:8px 12px;margin:12px 0}
 #findings button{display:block;width:100%;text-align:left;margin:6px 0;padding:8px 12px;font-size:1rem}#findings b{color:var(--bad)}
+#matches .m{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;background:var(--card)}#matches p{margin:2px 0}#matches button[aria-pressed=true]{background:var(--hot);border-color:var(--ink)}[hidden]{display:none!important}
 #graph{position:relative;display:grid;grid-template-columns:5fr 5fr 3fr;gap:0 72px;margin-top:8px}
 #graph svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #graph path{fill:none;stroke:var(--mute);stroke-width:1.2;opacity:.45}#graph path.failed{stroke:var(--bad);stroke-dasharray:2 4;opacity:.9}#graph path.failed.on{stroke:var(--bad)}#graph path.model{stroke-dasharray:5 4}
@@ -32,9 +33,10 @@ button:hover,button:focus-visible{border-color:var(--ink)}
 <h1 id="title"></h1><p class="mute" id="counts"></p><p id="limits"></p><div id="incomplete"></div>
 <h2>Look at these first</h2><div id="findings"></div>
 <h2>What carries the most weight</h2><div id="weight"></div>
+<section id="matches" hidden><h2>Possible matches</h2><p class="small mute">Nothing is joined until you decide. Then download the graph and score it again.</p></section>
 <h2>The graph</h2>
 <p class="small mute">Select a box to see what it rests on and what rests on it. Dashed lines are proposals of the model that nobody has confirmed. Red dotted lines are citations that did not hold.</p>
-<p><button id="clear">Show everything</button> <button id="save">Download corrected graph</button> <span class="small mute" id="edits" role="status"></span></p>
+<p><button id="clear">Show everything</button> <button id="all" hidden></button> <button id="save">Download corrected graph</button> <span class="small mute" id="edits" role="status"></span></p>
 <div id="graph"><svg aria-hidden="true"></svg></div>
 <div id="detail" hidden aria-live="polite"></div>
 <h2>Limits of this run</h2><ul id="notes" class="small"></ul>
@@ -48,6 +50,7 @@ const kinds = {claims: "Claim", results: "Result", papers: "Paper", datasets: "D
 for (const k in kinds) for (const x of paper[k]) nodes.set(x.id, {kind: kinds[k], item: x});
 const rows = new Map(result.claims.map(r => [r.id, r])), top_ = new Map();
 for (const r of result.claims) for (const m of r.members) top_.set(m, r.id);
+for (const a in result.merged || {}) top_.set(a, result.merged[a]);
 const label = id => id.replace(/^paper:/, ""), words = x => x.name || x.quote || x.text;
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
 let edits = 0, picked = null;
@@ -60,11 +63,11 @@ function links() {
   }
   return out;
 }
-$("title").textContent = "What " + paper.draft + " rests on"; document.title = $("title").textContent;
+$("title").textContent = "What " + paper.draft + (paper.sources ? " rest on together" : " rests on"); document.title = $("title").textContent;
 $("counts").textContent = [plural(rows.size, "claim"), plural(paper.results.length, "result"), plural(paper.datasets.length, "dataset"),
   plural(paper.papers.length, "cited paper")].join(", ") + ". Read by " + (paper.model || "hand") + ".";
 $("limits").textContent = limits;
-const broken = paper.notes.filter(n => n.startsWith("NOT "));
+const broken = paper.notes.filter(n => /^(p\d+: )?NOT /.test(n));
 if (broken.length) { const w = el("div", null, "warn"); w.append(el("b", "This report is incomplete. "), broken.join(" ")); $("incomplete").append(w); }
 for (const f of result.findings) {
   const b = el("button"); b.append(el("b", f.title), " ");
@@ -79,11 +82,12 @@ for (const k of result.keystones.slice(0, 5)) {
 if (!result.keystones.length) $("weight").append(el("p", "No single result, dataset or cited paper stands out."));
 
 const boxes = new Map();
-const used = new Set(paper.claims.flatMap(c => c.supported_by.map(x => x.to)));
+const used = new Set(paper.claims.flatMap(c => c.supported_by.map(x => top_.get(x.to) || x.to)));
 for (const [title, ids] of [["Claims", [...rows.keys()]],
     ["Results and cited papers", [...paper.results, ...paper.papers.filter(p => used.has(p.id))].map(x => x.id)], ["Data", paper.datasets.map(x => x.id)]]) {
   const col = el("div", null, "col"); col.append(el("h3", title));
   for (const id of ids) {
+    if (result.merged && result.merged[id]) continue;
     const n = nodes.get(id), b = el("button", null, "node " + n.kind), r = rows.get(id);
     b.append(el("span", label(id) + " ", "id"), words(n.item).slice(0, 220));
     if (r) { const t = !r.evidence.length ? " No evidence found." : " Independent sources: " + (r.low === r.high ? r.high : r.low + " to " + r.high) + "."; b.append(el("span", t, r.evidence.length ? "mute" : "tag")); }
@@ -97,7 +101,7 @@ const svg = document.querySelector("#graph svg");
 function draw() {
   svg.replaceChildren(); const o = $("graph").getBoundingClientRect(), on = picked && around(picked);
   for (const {a, b, x} of links()) {
-    if (!boxes.has(a) || !boxes.has(b)) continue;
+    if (!boxes.has(a) || !boxes.has(b) || boxes.get(a).hidden || boxes.get(b).hidden) continue;
     const A = boxes.get(a).getBoundingClientRect(), B = boxes.get(b).getBoundingClientRect(), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
     const same = Math.abs(A.left - B.left) < 4, x1 = A.right - o.left, y1 = A.top + A.height / 2 - o.top, x2 = (same ? B.right : B.left) - o.left, y2 = B.top + B.height / 2 - o.top;
     p.setAttribute("d", same ? `M${x1},${y1} C${x1 + 36},${y1} ${x2 + 36},${y2} ${x2},${y2}` : `M${x1},${y1} C${x1 + 36},${y1} ${x2 - 36},${y2} ${x2},${y2}`);
@@ -111,7 +115,7 @@ function around(id) {
   return seen;
 }
 function changed() { edits++; $("edits").textContent = plural(edits, "correction") + " not saved yet"; draw(); if (picked) detail(picked); }
-function pick(id, go) { picked = id; draw(); detail(id); if (go && boxes.has(id)) boxes.get(id).scrollIntoView({block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); }
+function pick(id, go) { if (boxes.has(id) && boxes.get(id).hidden) only(false); picked = id; draw(); detail(id); if (go && boxes.has(id)) boxes.get(id).scrollIntoView({block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); }
 function detail(id) {
   const d = $("detail"), n = nodes.get(id), x = n.item; d.hidden = false; d.replaceChildren();
   const r = rows.get(id), list = r ? r.members.map(m => nodes.get(m).item) : [x];
@@ -133,16 +137,33 @@ function detail(id) {
   d.append(ul);
   if (n.kind !== "Dataset") {
     const rel = n.kind === "Claim" ? "supported_by" : "uses", s = el("select"); s.setAttribute("aria-label", "Add a link"); s.append(new Option(rel === "uses" ? "Add data it uses\u2026" : "Add support\u2026", ""));
-    for (const [o, m] of nodes) if (o !== id && (rel === "uses" ? m.kind === "Dataset" : m.kind !== "Dataset") && !x[rel].some(v => v.to === o)) s.append(new Option(label(o) + ": " + words(m.item).slice(0, 90), o));
+    for (const [o, m] of nodes) if (o !== id && (rel === "uses" ? m.kind === "Dataset" && !(result.merged || {})[o] : m.kind !== "Dataset") && !x[rel].some(v => v.to === o)) s.append(new Option(label(o) + ": " + words(m.item).slice(0, 90), o));
     s.onchange = () => { if (s.value) { x[rel].push({to: s.value, by: "author"}); changed(); } }; d.append(s, " ");
   }
   const c = el("button", "Close"); c.onclick = clear; d.append(c);
 }
 function clear() { picked = null; $("detail").hidden = true; draw(); }
+function only(on) {
+  const keep = new Set((result.joined || []).flatMap(id => [...around(id)]));
+  for (const [id, b] of boxes) b.hidden = on && !keep.has(id);
+  $("all").textContent = on ? "Show all claims" : "Only what connects papers"; $("all").onclick = () => only(!on); draw();
+}
+if (paper.sources) {
+  const list = el("ul", null, "small"); for (const k in result.sources) list.append(el("li", k + ": " + result.sources[k])); $("incomplete").after(list);
+  if (paper.suggestions.length) $("matches").hidden = false;
+  for (const s of paper.suggestions) {
+    const d = el("div", null, "m"), row = el("p"), names = s.kind === "claim" ? {same: "Same claim", opposite: "Opposite", different: "Different"} : {same: "Same " + s.kind, different: "Different"};
+    d.append(el("p", label(s.a) + ": " + words(nodes.get(s.a).item)), el("p", label(s.b) + ": " + words(nodes.get(s.b).item)),
+      el("p", s.why + (s.relation === "opposite" ? ": these may say the opposite" : ""), "small mute"), row);
+    for (const k in names) { const b = el("button", names[k]); b.setAttribute("aria-pressed", s.decision === k);
+      b.onclick = () => { s.decision = s.decision === k ? null : k; for (const o of row.children) o.setAttribute("aria-pressed", o === b && !!s.decision); edits++; $("edits").textContent = plural(edits, "correction") + " not saved yet"; }; row.append(b, " "); }
+    $("matches").append(d);
+  }
+}
 $("clear").onclick = clear;
-$("save").onclick = () => { const a = el("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(paper, null, 2)], {type: "application/json"})); a.download = "paper-graph.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); $("edits").textContent = "Saved. Now run: keystone-paper score paper-graph.json"; edits = 0; };
+$("save").onclick = () => { const a = el("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(paper, null, 2)], {type: "application/json"})); a.download = "paper-graph.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); $("edits").textContent = "Saved. Now run: keystone-paper score paper-graph.json" + (paper.sources ? " --out a-folder" : ""); edits = 0; };
 addEventListener("beforeunload", e => { if (edits) e.preventDefault(); });
-const notes = paper.notes.filter(n => !n.startsWith("NOT "));
+const notes = paper.notes.filter(n => !/^(p\d+: )?NOT /.test(n));
 if (result.unused_results.length) notes.push("Results no claim was linked to: " + result.unused_results.join(", ") + ".");
 if (paper.rejected.length) notes.push(plural(paper.rejected.length, "item") + " from the model thrown away because the text does not say it word for word.");
 const unknown = paper.papers.filter(p => !p.uses.length).length, unchecked = paper.papers.filter(p => p.retracted == null).length;
@@ -150,6 +171,6 @@ if (unknown) notes.push("The data behind " + unknown + " of " + paper.papers.len
 if (unchecked) notes.push(plural(unchecked, "cited paper") + " not checked for retraction.");
 for (const p of paper.papers) for (const x of p.uses) if (x.match) notes.push("Judged by the model to be the same data as " + x.to + ", please check: " + p.text.slice(0, 90));
 for (const n of notes) $("notes").append(el("li", n));
-addEventListener("resize", draw); new ResizeObserver(draw).observe($("graph")); draw();
+addEventListener("resize", draw); new ResizeObserver(draw).observe($("graph")); if (paper.sources && result.joined.length) { $("all").hidden = false; only(true); } else draw();
 </script>
 </body></html>

@@ -7,12 +7,13 @@ from pathlib import Path
 
 from . import __version__, cited, report
 from .checks import recheck, score
+from .combine import carry_over, combine, resolve, source_names
 from .extract import chunks, read_cited_paper, read_paper
 from .llm import CHUNK, Model, ModelError, choose
 from .lookup import HOSTS, PublicWeb, Web
 from .paper import GraphError, build, load, save
 from .read import Draft, DraftError, read_draft
-from .text import short
+from .text import find_doi, short
 
 
 def say(text: str) -> None:
@@ -31,13 +32,15 @@ def summary(paper: dict, result: dict, out: Path) -> None:
     print(f"\n{len(result['claims'])} claims, {len(result['findings'])} things to look at:")
     for f in result["findings"]:
         print(f"  {f['title']}" + (f"  [{', '.join(x.removeprefix('paper:') for x in f['ids'][:4])}]" if f["ids"] else ""))
-    if any(n.startswith("NOT ") for n in paper["notes"]):
+    if result.get("undecided"):
+        print(f"\n{result['undecided']} possible matches wait for your decision in the report.")
+    if any("NOT " in n for n in paper["notes"]):
         print("\nPart of the draft was not read. See the top of the report.")
     print(f"\nOpen {out / 'report.html'} (or report.md). The graph is {out / 'paper-graph.json'}.")
 
 
 def run(draft_path: Path, model: Model, size: int, out: Path, folder: Path | None, retractions: bool,
-        web: Web | None = None) -> dict:
+        web: Web | None = None, doi: str = "") -> dict:
     """``web`` is given when citations are to be looked up."""
     graph = out / "paper-graph.json"
     draft = read_draft(draft_path)
@@ -47,6 +50,7 @@ def run(draft_path: Path, model: Model, size: int, out: Path, folder: Path | Non
     elif retractions:
         say("DOIs of the references go to: api.crossref.org")
     paper = read_paper(draft, model, size, say)
+    paper["doi"] = doi
     texts: dict[str, Draft] = {}
     if folder:
         pairs, problems = cited.match(folder, paper["papers"], say)
@@ -99,7 +103,7 @@ def cmd_read(a: argparse.Namespace) -> int:
     if a.cited and not a.cited.is_dir():
         raise DraftError(f"no such folder: {a.cited}")
     run(a.draft, choose(a.llm, a.model, a.base_url), a.chunk or CHUNK[a.llm], out, a.cited, a.check_retractions,
-        PublicWeb() if a.check_citations else None)
+        PublicWeb() if a.check_citations else None, doi=find_doi(a.doi))
     return 0
 
 
@@ -122,18 +126,47 @@ def cmd_outline(a: argparse.Namespace) -> int:
 
 def cmd_score(a: argparse.Namespace) -> int:
     paper = load(a.graph)
+    if a.draft and paper.get("sources"):
+        raise GraphError("--draft fits the graph of a single paper, not a combined one")
     draft = read_draft(a.draft) if a.draft else None
     out = a.out or a.graph.parent
     if a.db:
         if a.db.exists():
             raise GraphError(f"{a.db} exists already")
-        build(paper, str(a.db)).close()
+        build(resolve(paper), str(a.db)).close()
     result = write(paper, draft, out)
     if out / "paper-graph.json" != a.graph:
         save(paper, out / "paper-graph.json")
-    if not draft:
+    if not draft and not paper.get("sources"):
         say("Without --draft, the numbers in the abstract are not checked.")
     summary(paper, result, out)
+    return 0
+
+
+def cmd_combine(a: argparse.Namespace) -> int:
+    graph = a.out / "paper-graph.json"
+    if graph.exists() and not a.update:
+        say(f"{graph} exists. Use another --out, or --update to build it again. --update keeps your decisions on matches, "
+            "but other corrections belong in the graphs of the single papers.")
+        return 2
+    paths = [p / "paper-graph.json" if p.is_dir() else p for p in a.graphs]
+    if len({p.resolve() for p in paths}) < 2:
+        raise GraphError("give at least two graphs")
+    if graph.resolve() in [p.resolve() for p in paths]:
+        raise GraphError("--out is the folder of one of the graphs")
+    old = load(graph) if graph.exists() else None
+    model = choose(a.llm, a.model, a.base_url) if a.llm else None
+    if model:
+        say(f"The claims go to: {model.goes_to}")
+    paper = combine([load(p) for p in paths], model, say)
+    if old and old.get("sources"):
+        kept, lost = carry_over(old, paper)
+        say(f"Decisions kept: {kept}" + (f", no longer fitting: {lost}" if lost else ""))
+    result = write(paper, None, a.out)
+    save(paper, graph)
+    for k, v in source_names(paper).items():
+        print(f"{k}: {v}")
+    summary(paper, result, a.out)
     return 0
 
 
@@ -160,7 +193,8 @@ def cmd_demo(a: argparse.Namespace) -> int:
     print("\nIf Table 2 is redone, these sentences need another look:")
     for x in recheck(paper, ["Table 2"])["sentences"]:
         print(f"{x['id']:>4}  {x['section']}: {x['quote']}")
-    return 0
+    print("\nJoined with the graphs of two other invented papers:")
+    return main(["combine", str(out), *map(str, sorted((folder() / "graphs").iterdir())), "--out", str(out / "combined"), "--update"])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -177,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--check-retractions", action="store_true", help="send the DOIs of the references to api.crossref.org")
     s.add_argument("--check-citations", action="store_true", help="look up every cited reference, and compare your claims with "
                    "the free text or abstract of the papers they cite. Sends the reference list to public registries")
+    s.add_argument("--doi", default="", help="DOI of this paper, if it has one, so that graphs of other papers can be joined to it")
     s.add_argument("--chunk", type=int, help="characters per request; lower it for a small context window")
     s.add_argument("--out", type=Path, help="output folder (default: next to the draft)")
     s.add_argument("--force", action="store_true", help="replace an existing graph")
@@ -194,6 +229,14 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path)
     s.add_argument("--db", type=Path, help="also save the graph as a Relate database at this new path")
     s.set_defaults(fn=cmd_score)
+    s = sub.add_parser("combine", help="join the graphs of several papers and see what they rest on together")
+    s.add_argument("graphs", nargs="+", type=Path, help="paper-graph.json files, or the folders they are in")
+    s.add_argument("--out", type=Path, required=True)
+    s.add_argument("--update", action="store_true", help="build an existing combined graph again and keep your decisions")
+    s.add_argument("--llm", choices=list(CHUNK), help="let a model propose which claims say the same or the opposite")
+    s.add_argument("--model")
+    s.add_argument("--base-url")
+    s.set_defaults(fn=cmd_combine)
     s = sub.add_parser("recheck", help="list the sentences that rest on a figure, table, dataset, result or cited paper")
     s.add_argument("graph", type=Path)
     s.add_argument("changed", nargs="+", help='for example "Figure 3"')
@@ -202,6 +245,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path)
     s.set_defaults(fn=cmd_demo)
     a = p.parse_args(argv)
+    if getattr(a, "doi", "") and not find_doi(a.doi):
+        p.error(f"not a DOI: {a.doi}")
     if getattr(a, "chunk", None) is not None and a.chunk < 1000:
         p.error("--chunk must be at least 1000")
     try:

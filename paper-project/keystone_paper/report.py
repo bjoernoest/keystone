@@ -18,6 +18,8 @@ def support(row: dict) -> str:
 
 
 def markdown(paper: dict, result: dict) -> str:
+    if paper.get("sources"):
+        return combined_markdown(paper, result)
     out = [f"# What {paper['draft']} rests on", ""]
     unread = [n for n in paper["notes"] if n.startswith("NOT ")]
     if unread:
@@ -77,6 +79,43 @@ def _citations(paper: dict) -> list[str]:
         says = f"\u201c{k['quote']}\u201d ({k['where']}, {k['read']})" if k.get("quote") else k.get("why", "") + "."
         out.append(f"- {c['id']} and {short(names[x['to']])}: **{verdict}**. {says}" + (f" {k['difference']}" if k.get("difference") else ""))
     return out
+
+
+def combined_markdown(paper: dict, result: dict) -> str:
+    """The report of several papers: only what shows when they are joined."""
+    text = {x["id"]: x.get("name") or x.get("quote") or x.get("text") for k in ("claims", "results", "datasets", "papers") for x in paper[k]}
+    out = [f"# What {len(paper['sources'])} papers rest on together", ""]
+    unread = [n for n in paper["notes"] if "NOT " in n]
+    if unread:
+        out += ["**This report is incomplete.**", "", *[f"- {n}" for n in unread], ""]
+    out += [f"{len(result['claims'])} claims, {len(paper['results'])} results, {len(paper['datasets'])} datasets, "
+            f"{len(paper['papers'])} cited papers.", "", CLAIM_LIMITS, ""]
+    if result["undecided"]:
+        out += [f"**{result['undecided']} possible matches wait for your decision.** Until then they are not joined, and the lower number of "
+                "independent sources counts data that may be the same only once.", ""]
+    out += ["## Papers", ""] + [f"- {k}: {v}" for k, v in result["sources"].items()]
+    out += ["", f"## Look at these first ({len(result['findings'])})", ""]
+    for f in result["findings"]:
+        out += [f"- **{f['title']}** ({f['ids'][0]}): \u201c{text[f['ids'][0]]}\u201d", f"  {f['text']}"]
+    if not result["findings"]:
+        out.append("Nothing was flagged across the papers.")
+    out += ["", "## What carries the most weight", ""]
+    out += [f"- **{short(k['name'], 160)}** ({k['kind'].lower()}): without it, {k['targets_affected']} claim"
+            f"{'s lose' if k['targets_affected'] != 1 else ' loses'} support." for k in result["keystones"][:5]]
+    rows = [r for r in result["claims"] if r["id"] in set(result["joined"])]
+    out += ["", "## Claims that connect papers", ""]
+    if rows:
+        out += ["| | Claim | Papers | Pieces of evidence | Independent sources |", "|---|---|---|---|---|"]
+        out += [f"| {r['id']} | {r['quote'].replace('|', '/')} | {', '.join(r['papers'])} | {len(r['evidence'])} | {support(r)} |" for r in rows]
+    else:
+        out.append("None yet. Decide on the possible matches, or add papers that cite each other.")
+    open_ = [s for s in paper["suggestions"] if not s["decision"]]
+    if open_:
+        out += ["", "## Possible matches", "", "Decide in report.html, or write same, opposite or different as \"decision\" in the graph.", ""]
+        out += [f"- {s['id']} ({s['kind']}, {s['why']}{', OPPOSITE' if s['relation'] == 'opposite' else ''}): {s['a'].removeprefix('paper:')} \u201c{short(text[s['a']], 200)}\u201d / "
+                f"{s['b'].removeprefix('paper:')} \u201c{short(text[s['b']], 200)}\u201d" for s in open_]
+    notes = [n for n in paper["notes"] if n not in unread]
+    return "\n".join(out + (["", "## Limits of this run", "", *[f"- {n}" for n in notes]] if notes else [])) + "\n"
 
 
 def html(paper: dict, result: dict) -> str:

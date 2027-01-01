@@ -1,0 +1,98 @@
+{
+ "format": 1,
+ "draft": "tamm2022.docx",
+ "draft_sha256": "",
+ "model": "",
+ "title": "Root traits and grain yield of barley in dry fields",
+ "doi": "10.5555/invented.0100",
+ "claims": [
+  {
+   "id": "C1",
+   "quote": "Deep rooting improves yield of barley under drought.",
+   "section": "Discussion",
+   "role": "discussion",
+   "passage": "p1",
+   "supported_by": [
+    {
+     "to": "R1",
+     "by": "author"
+    },
+    {
+     "to": "paper:ref1",
+     "by": "author"
+    }
+   ]
+  },
+  {
+   "id": "C2",
+   "quote": "DRO-b has a yield cost in wet years.",
+   "section": "Discussion",
+   "role": "discussion",
+   "passage": "p1",
+   "supported_by": [
+    {
+     "to": "R2",
+     "by": "author"
+    }
+   ]
+  }
+ ],
+ "results": [
+  {
+   "id": "R1",
+   "quote": "Deep-rooted lines yielded 9% more in dry fields.",
+   "section": "Results",
+   "role": "results",
+   "passage": "p2",
+   "shown_in": [
+    "Figure 1"
+   ],
+   "uses": [
+    {
+     "to": "D1",
+     "by": "author"
+    }
+   ]
+  },
+  {
+   "id": "R2",
+   "quote": "Lines with DRO-b yielded 6% less in the wet year.",
+   "section": "Results",
+   "role": "results",
+   "passage": "p2",
+   "shown_in": [
+    "Figure 2"
+   ],
+   "uses": [
+    {
+     "to": "D2",
+     "by": "author"
+    }
+   ]
+  }
+ ],
+ "datasets": [
+  {
+   "id": "D1",
+   "name": "PRJEB00001",
+   "quote": "Phenotypes were taken from PRJEB00001."
+  },
+  {
+   "id": "D2",
+   "name": "Tartu wet field trial",
+   "quote": "DRO-b was grown in the Tartu wet field trial."
+  }
+ ],
+ "papers": [
+  {
+   "id": "paper:ref1",
+   "text": "Halvorsen K, Brandt L. Root depth predicts barley yield under drought. Invented J Crop Sci (2016)",
+   "doi": "10.5555/invented.0001",
+   "review": false,
+   "retracted": null,
+   "uses": []
+  }
+ ],
+ "rejected": [],
+ "notes": []
+}

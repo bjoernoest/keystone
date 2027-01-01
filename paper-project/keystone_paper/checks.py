@@ -1,8 +1,10 @@
 """Findings and scores. Everything here is computed from the graph and the draft; the same input gives the same output."""
 from __future__ import annotations
 
-from keystone import blast_radius, independent_support, keystones
+from keystone import blast_radius, independent_support
+from keystone.graph import id_key
 
+from .combine import merged, resolve, source_names
 from .paper import DEPENDS, KNOWN, POSSIBLE, build, failed, groups
 from .read import Draft
 from .text import numbers, sentence_span, short
@@ -10,20 +12,20 @@ from .text import numbers, sentence_span, short
 
 def score(paper: dict, draft: Draft | None = None) -> dict:
     """Everything the report shows."""
-    g, flat = build(paper), build(paper, flat=True)
-    try:
-        return _score(paper, draft, g, flat)
-    finally:
-        g.close()
-        flat.close()
+    full, paper = paper, resolve(paper)
+    result = _score(paper, draft, build(paper, None), build(paper, None, flat=True), build(resolve(full, cautious=True), None, flat=True))
+    if full.get("sources"):
+        _across(full, result)
+    return result
 
 
-def _score(paper: dict, draft: Draft | None, g, flat) -> dict:
+def _score(paper: dict, draft: Draft | None, g, flat, careful) -> dict:
     top = groups(paper)
     members: dict[str, list[dict]] = {}
     for c in paper["claims"]:
         members.setdefault(top[c["id"]], []).append(c)
     papers = {p["id"]: p for p in paper["papers"]}
+    source = {x["id"]: x.get("source", "") for x in paper["claims"] + paper["results"]}
     edges = {(e["src"], e["dst"]) for e in g.edges("SUPPORTED_BY")}
     findings: list[dict] = []
 
@@ -35,8 +37,8 @@ def _score(paper: dict, draft: Draft | None, g, flat) -> dict:
     for cid, same in members.items():
         up = g.python_upstream([cid], "SUPPORTED_BY") - {cid}
         evidence = sorted(x for x in up if x not in top)
-        low = independent_support(flat, cid, KNOWN)
-        high = independent_support(flat, cid, POSSIBLE)
+        low = independent_support(careful.behind(cid, KNOWN), cid, KNOWN)
+        high = independent_support(flat.behind(cid, POSSIBLE), cid, POSSIBLE)
         direct = sorted(b for a, b in edges if a == cid)
         cited = {x["to"] for c in same for x in c["supported_by"] if x["to"] in papers}
         retracted = sorted(x for x in cited if papers[x].get("retracted"))
@@ -72,11 +74,12 @@ def _score(paper: dict, draft: Draft | None, g, flat) -> dict:
             circles.add(frozenset({cid, *up}))
             find("circular", "Supported only by other claims",
                  "Following its support leads to " + ", ".join(sorted(up)) + " and never to a result or a cited paper.", cid, *sorted(up))
-        if len(evidence) >= 2 and high.lines == 1 and papers.keys() & set(evidence):
+        wide = papers.keys() & set(evidence) or len({source.get(x) for x in evidence}) > 1
+        if len(evidence) >= 2 and high.lines == 1 and wide:
             what = next((d["name"] for d in paper["datasets"] if d["id"] in high.roots), None)
             find("one-source", f"{len(evidence)} pieces of evidence, one source",
                  f"All of it comes from {what or 'the same evidence'}. It counts once, not {len(evidence)} times.", cid, *evidence)
-        elif len(evidence) > high.lines >= 2 and papers.keys() & set(evidence):
+        elif len(evidence) > high.lines >= 2 and wide:
             find("shared-source", f"{len(evidence)} pieces of evidence, at most {high.lines} independent",
                  "Some of it rests on the same data.", cid, *evidence)
         reviews = [x for x in evidence if x in papers and papers[x].get("review")]
@@ -101,12 +104,8 @@ def _score(paper: dict, draft: Draft | None, g, flat) -> dict:
         find("missing-reference", "Citations without an entry in the reference list", ", ".join(paper["citations_without_reference"]))
     if draft:
         findings += _numbers(paper, draft) + _gone(paper, draft)
-    targets = [r["id"] for r in rows if r["high"]]
-    names = {d["id"]: d["name"] for d in paper["datasets"]}
-    ranked = [{**r.as_dict(), "name": names.get(r.node, r.text)} for r in
-              keystones(flat, targets=targets, candidates=[d["id"] for d in paper["datasets"]] + list(papers) +
-                        [r["id"] for r in paper["results"]], policy=POSSIBLE, limit=8)]
-    order = ["retracted", "contradicted", "different", "reference", "cited-number", "unsupported", "circular", "number", "one-source", "shared-source", "review", "concern", "uncited",
+    ranked = _weight(paper, flat, {r["id"]: r["high"] for r in rows if r["high"]})
+    order = ["retracted", "disagree", "contradicted", "different", "reference", "cited-number", "unsupported", "circular", "number", "one-source", "shared-source", "review", "concern", "uncited",
              "missing-reference", "changed"]
     main = {r["id"] for r in rows if r["main"]}
     findings.sort(key=lambda f: (order.index(f["kind"]), not main & set(f["ids"])))
@@ -116,6 +115,57 @@ def _score(paper: dict, draft: Draft | None, g, flat) -> dict:
             "unchecked_links": sum(x.get("by") == "model" for i in paper["claims"] + paper["results"] + paper["papers"]
                                    for x in i.get("supported_by", []) + i.get("uses", []))
             + sum(bool(c.get("same_as")) and not c.get("same_as_checked") for c in paper["claims"])}
+
+
+def _weight(paper: dict, flat, lines: dict[str, int], limit: int = 8) -> list[dict]:
+    """Which result, dataset or cited paper costs the claims most support when it is taken away.
+
+    The same ranking as ``keystone.keystones``, but each source is only tried on the claims that rest on it. In a graph of
+    many papers that is a small part of all pairs.
+    """
+    lost: dict[str, dict[str, int]] = {}
+    for claim, before in lines.items():
+        part = flat.behind(claim, POSSIBLE)
+        for n in part.nodes():
+            if n["id"] != claim and (less := before - independent_support(part, claim, POSSIBLE, exclude=n["id"]).lines) > 0:
+                lost.setdefault(n["id"], {})[claim] = less
+    node = {n["id"]: n for n in flat.nodes()}
+    order = sorted(lost, key=lambda x: (-sum(lost[x].values()), -len(lost[x]), id_key(x)))[:limit]
+    return [{"node": x, "kind": node[x]["kind"], "name": node[x]["text"], "targets_affected": len(lost[x]), "support_lost": sum(lost[x].values()),
+             "targets": sorted(lost[x], key=id_key)} for x in order]
+
+
+_SHARED = ("retracted", "one-source", "shared-source", "concern")
+
+
+def _across(paper: dict, result: dict) -> None:
+    """What only shows when papers are joined. Problems inside one paper stay in the report of that paper."""
+    source = {c["id"]: c["source"] for c in paper["claims"]}
+    quote = {c["id"]: c["quote"] for c in paper["claims"]}
+    own = {s["paper"] for s in paper["sources"] if s.get("paper")}
+    shared = {d["id"] for d in paper["datasets"] if len(d["sources"]) > 1}
+    row = {m: r for r in result["claims"] for m in r["members"]}
+    result["findings"] = [f for f in result["findings"] if f["kind"] in _SHARED]
+    disagree = []
+    for s in paper["suggestions"]:
+        if s["decision"] == "opposite":
+            both = set(row[s["a"]]["data"]) & set(row[s["b"]]["data"])
+            names = [d["name"] for d in paper["datasets"] if d["id"] in both]
+            disagree.append({"kind": "disagree", "title": "Two papers say the opposite", "ids": [s["a"], s["b"]],
+                             "text": f"{source[s['b']]} says: \u201c{quote[s['b']]}\u201d" + (f" Both use {', '.join(names)}." if names else "")})
+    result["findings"] = disagree + result["findings"]
+    for r in result["claims"]:
+        r["papers"] = sorted({source[m] for m in r["members"]}, key=lambda k: int(k[1:]))
+    for f in result["findings"]:
+        r = row.get(f["ids"][0])
+        if f["kind"] == "one-source" and r and len(r["papers"]) > 1:
+            f["title"] = f"Said by {len(r['papers'])} papers, one source"
+    result["claims"].sort(key=lambda r: -len(r["papers"]))
+    result["joined"] = [r["id"] for r in result["claims"] if len(r["papers"]) > 1 or own & set(r["direct"]) or shared & set(r["data"])
+                        or any(r["id"] in f["ids"] for f in result["findings"])]
+    result["merged"] = {a: b for a, b in merged(paper).items() if a != b}
+    result["sources"] = source_names(paper)
+    result["undecided"] = sum(not s["decision"] for s in paper["suggestions"])
 
 
 def _numbers(paper: dict, draft: Draft) -> list[dict]:
@@ -150,6 +200,7 @@ def _gone(paper: dict, draft: Draft) -> list[dict]:
 
 def recheck(paper: dict, changed: list[str]) -> dict:
     """Which sentences need another look when a figure, dataset, result or cited paper changes."""
+    paper = resolve(paper)
     g = build(paper)
     try:
         top = groups(paper)

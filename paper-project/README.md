@@ -26,7 +26,7 @@ pip install -e keystone-project -e paper-project
 keystone-paper demo
 ```
 
-The demo uses an invented paper and prepared answers, so it needs no model. Open `paper-demo/report.html`.
+The demo uses invented papers and prepared answers, so it needs no model. Open `paper-demo/report.html`.
 
 ## Use it with your own model
 
@@ -119,6 +119,35 @@ keystone-paper recheck paper-graph.json "Figure 3"
 
 This lists every claim and result that rests on Figure 3. It also works with a table, a dataset, a result (`R4`) or a reference (`ref12`).
 
+## Join several papers
+
+```bash
+keystone-paper combine paperA/ paperB/ paperC/ --out together/
+```
+
+Give it the `paper-graph.json` of each paper, or the folders they are in. The report shows what you cannot see in one paper: claims that
+several papers make but that lead back to one dataset, papers that say the opposite, and which dataset many claims depend on.
+
+**Joined without asking,** because the identity is public:
+- cited papers with the same DOI
+- datasets with the same accession number, such as GSE, PRJEB or PXD numbers, or the same DOI
+- a cited paper that is itself in the set, by DOI or title. It then rests on its own results and data, and a retraction reaches the papers that cite it.
+
+**Only suggested,** because a wrong match makes evidence look stronger or weaker than it is:
+- datasets and references with similar names
+- claims of different papers that say the same, or the opposite
+
+You decide in `report.html`, download the graph and run `keystone-paper score`. Until then nothing is joined, and the lower number of
+independent sources counts data that may be the same only once.
+
+Claims are compared by their words. With `--llm` (the same choices as for `read`) your model sorts the candidates into same, opposite and
+different. It only proposes; the decision stays yours.
+
+Give a published paper its DOI with `read ... --doi 10.1234/abc`, so that other papers can be joined to it. When you add papers later, run
+`combine` again with `--update`: your decisions on matches are kept. Other corrections belong in the graph of the single paper.
+
+To publish a graph next to a paper, use `paper-graph.json`. It is plain text, and it holds quotes from the paper, so check that you may share them.
+
 ## The graph
 
 ```
@@ -142,4 +171,6 @@ Result  --SHOWN_IN-->  Figure or table
 - The comparison with cited papers is the model's judgement, and it has not been measured yet. Read the two sentences before you change a citation.
   Only claims in the graph are compared, not every sentence with a citation.
 - Most papers outside open access are compared by their abstract. An abstract can support a claim, but it cannot show that a paper lacks it.
+- A claim that two papers put in very different words is not suggested as a match, also not with `--llm`: a shared word or two is needed to become a candidate.
+- Two papers can use different parts of one public dataset. They are then counted as one source.
 - Footnotes, equations and text inside images are not read.

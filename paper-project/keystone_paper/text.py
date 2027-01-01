@@ -18,7 +18,7 @@ def clean(text: str) -> str:
 
 def short(text: str, length: int = 90) -> str:
     """Cut at a word, for lists."""
-    return text if len(text) <= length else text[:length].rsplit(" ", 1)[0].rstrip(" ,;:(") + "\u2026"
+    return text if len(text) <= length else text[:length].rsplit(" ", 1)[0].rstrip(" .,;:(") + "\u2026"
 
 
 def find_quote(quote: str, text: str) -> tuple[int, int] | None:

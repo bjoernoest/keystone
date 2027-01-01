@@ -58,7 +58,7 @@ def validate(paper: object) -> dict:
                 raise GraphError(f"id used twice: {item['id']}")
             kinds[item["id"]] = kind
     need = {"Claim": "quote", "Result": "quote", "Dataset": "name", "Paper": "text"}
-    allowed = {"supported_by": ("Claim", "Result", "Paper"), "uses": ("Dataset",)}
+    allowed = {"supported_by": ("Claim", "Result", "Paper"), "uses": ("Dataset", "Result")}
     for key, kind in NODE_LISTS.items():
         for item in paper[key]:
             if not isinstance(item.get(need[kind]), str) or not item[need[kind]].strip():
@@ -70,9 +70,10 @@ def validate(paper: object) -> dict:
                 for i, x in enumerate(links):
                     if isinstance(x, str):  # a hand edit may give just the id
                         x = links[i] = link(x, "author")
-                    if not isinstance(x, dict) or kinds.get(x.get("to")) not in targets:
+                    if (not isinstance(x, dict) or kinds.get(x.get("to")) not in targets
+                            or kinds[x["to"]] == "Result" and kind == "Result"):
                         raise GraphError(f"{item['id']}: '{rel}' points to {x.get('to') if isinstance(x, dict) else x!r}, "
-                                         f"which is not a known {' or '.join(t.lower() for t in targets)}")
+                                         f"which is not a known {' or '.join(t.lower() for t in (targets if kind != 'Result' else targets[:1]))}")
                     if not isinstance(x.get("check", {}), dict):
                         raise GraphError(f"{item['id']}: 'check' must be an object")
             same = item.get("same_as")
@@ -80,6 +81,9 @@ def validate(paper: object) -> dict:
                 raise GraphError(f"{item['id']}: 'same_as' points to {same!r}, which is not a claim")
     for key in ("rejected", "notes"):
         paper.setdefault(key, [])
+    if paper.get("sources"):
+        from .combine import check
+        check(paper)
     return paper
 
 
@@ -120,13 +124,54 @@ DEPENDS = Policy(support_edges=("SUPPORTED_BY", "SHOWN_IN"), ancestry_edges=("US
                  target_kinds=("Claim",), root_kinds=("Dataset", "Figure"))
 
 
-def build(paper: dict, path: str = ":memory:", flat: bool = False) -> EvidenceGraph:
+class InMemory(EvidenceGraph):
+    """A Keystone graph without a database, for scoring. The core's functions read it like any other graph.
+
+    It is filled once and then only read, so the analysis cache needs no new hash of the whole graph for every question.
+    """
+
+    def __init__(self) -> None:
+        self._version, self._adj_cache, self._analysis_cache = 0, None, {}
+        self._nodes_cache: dict[str, dict] = {}
+        self._index: dict[tuple[str, str, str], dict] = {}
+
+    def close(self) -> None:
+        pass
+
+    def add_node(self, node_id: str, kind: str = "Node", **props) -> str:
+        self._nodes_cache[node_id] = {"id": node_id, "kind": kind, **props}
+        return node_id
+
+    def add_edge(self, src: str, rel: str, dst: str, **props) -> None:
+        self._index[(src, rel, dst)] = {"src": src, "rel": rel, "dst": dst, **props}
+
+    def edges(self, rel: str | None = None) -> list[dict]:
+        return [e for e in self._index.values() if not rel or e["rel"] == rel]
+
+    def analysis_fingerprint(self) -> str:
+        return "filled once"
+
+    def behind(self, node: str, policy: Policy) -> "InMemory":
+        """Only ``node`` and what it rests on. That is all its score depends on."""
+        part, todo, adj = InMemory(), [node], self.adjacency({*policy.support_edges, *policy.ancestry_edges})
+        while todo:
+            cur = todo.pop()
+            if cur not in part._nodes_cache:
+                part._nodes_cache[cur] = self._nodes_cache[cur]
+                for to, e in adj.get(cur, []):
+                    part._index[(cur, e["rel"], to)] = e
+                    todo.append(to)
+        return part
+
+
+def build(paper: dict, path: str | None = ":memory:", flat: bool = False) -> EvidenceGraph:
     """Load the paper into Keystone. A retracted paper is kept as a node but gives no support, and so is a citation that failed.
 
     ``flat`` links each claim straight to the results and papers it reaches through other claims. Scores use that form:
     a claim that follows from a well supported claim has all of its evidence, not one line through it.
+    With ``path`` None no database is opened.
     """
-    g = EvidenceGraph(path)
+    g = InMemory() if path is None else EvidenceGraph(path)
     top = groups(paper)
     for c in paper["claims"]:
         if top[c["id"]] == c["id"]:
@@ -143,7 +188,7 @@ def build(paper: dict, path: str = ":memory:", flat: bool = False) -> EvidenceGr
             if label not in figures:
                 figures[label] = g.add_node("fig:" + label, "Figure", text=label)
             g.add_edge(r["id"], "SHOWN_IN", figures[label], evidence=r["quote"])
-    retracted = {p["id"] for p in paper["papers"] if p.get("retracted")}
+    retracted = {p["id"] for p in paper["papers"] + paper["results"] if p.get("retracted")}
     support: dict[str, dict[str, tuple[str, str]]] = {t: {} for t in top.values()}
     for c in paper["claims"]:
         for x in c["supported_by"]:

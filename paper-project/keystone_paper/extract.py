@@ -99,6 +99,7 @@ def _show(passages: list[Passage]) -> str:
 def read_paper(draft: Draft, model: Model, size: int, say: Say = lambda s: None) -> dict:
     """Ask the model for the parts, then for the links, and return the paper graph."""
     paper = new(draft.name, draft.sha256, model.name)
+    paper["title"] = draft.title
     paper["notes"] += draft.notes
     found: dict[tuple[str, int, int], dict] = {}
     pieces, failed = chunks(draft.passages, size), 0

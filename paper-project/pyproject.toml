@@ -21,7 +21,7 @@ keystone-paper = "keystone_paper.cli:main"
 packages = ["keystone_paper"]
 
 [tool.setuptools.package-data]
-keystone_paper = ["report.html", "example/*", "example/cited/*"]
+keystone_paper = ["report.html", "example/*", "example/cited/*", "example/graphs/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
