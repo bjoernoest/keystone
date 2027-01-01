@@ -36,6 +36,7 @@ class Draft:
     notes: list[str] = field(default_factory=list)
     sha256: str = ""
     title: str = ""
+    doi: str = ""
 
     def __post_init__(self) -> None:
         self._cites: dict[str, list[Citation]] = {}
@@ -441,6 +442,11 @@ def read_draft(path: str | Path) -> Draft:
         draft = _latex(_text(path), path)
     elif kind in (".md", ".markdown", ".qmd", ".rmd"):
         draft = _markdown(_text(path).replace("\r\n", "\n"), path)
+    elif kind in (".xml", ".nxml"):
+        from .jats import jats
+        draft = jats(path.read_bytes(), path.name)
+        if not draft:
+            raise DraftError(f"{path.name} is not an article in the XML format of PubMed Central")
     elif kind == ".txt":
         draft = _plain(_text(path).replace("\r\n", "\n"), path)
     else:

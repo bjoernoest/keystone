@@ -47,7 +47,7 @@ keystone-paper read draft.docx --llm anthropic --model <name>
 Keys are read from the environment: `KEYSTONE_PAPER_KEY` for your own server, `OPENAI_API_KEY` for OpenAI only, and
 `ANTHROPIC_API_KEY` for the Anthropic API.
 
-The draft can be Word, LaTeX, Markdown or plain text. `keystone-paper outline draft.docx` shows the sections, references and
+The draft can be Word, LaTeX, Markdown or plain text, or the XML of a published article (JATS). `keystone-paper outline draft.docx` shows the sections, references and
 citations it recognises, without a model. Look at that first: when a section is missing there, it is missing in the report.
 
 **Where your text goes.** Only to the model you choose, and the program prints the address before it sends anything. With Ollama
@@ -118,6 +118,26 @@ keystone-paper recheck paper-graph.json "Figure 3"
 ```
 
 This lists every claim and result that rests on Figure 3. It also works with a table, a dataset, a result (`R4`) or a reference (`ref12`).
+
+## Start from a list of DOIs
+
+```bash
+# What is available, and how much text is it? No model needed.
+keystone-paper collect dois.txt --out roots/
+
+# Read them, build a graph of each, and join them
+keystone-paper collect dois.txt --out roots/ --llm openai --base-url http://gpu01:8000/v1 --model <name>
+```
+
+`dois.txt` can be a plain list, BibTeX or CSV, or you give the DOIs on the command line. The papers come from the open-access part of
+Europe PMC. Papers that are not there are listed with the reason. For those, run `read` on your own copy and add its folder with `combine`.
+
+Each paper gets a folder with its text (`paper.xml`), graph and report. The joined graph and report are in `roots/together/`. When a run stops,
+start the same command again: finished papers are not fetched or read twice. To read one again, for example with another model, delete its
+`paper-graph.json`.
+
+Start with two or three papers and look at their reports before you run fifty. The first command shows the amount of text, which the model
+reads about once, plus a second, shorter request to link claims and results.
 
 ## Join several papers
 

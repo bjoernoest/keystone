@@ -10,8 +10,8 @@ import urllib.error
 import urllib.request
 from typing import Protocol
 from urllib.parse import quote, urlencode
-from xml.etree import ElementTree
 
+from .jats import jats
 from .read import Draft, _Builder
 from .text import clean, find_doi
 
@@ -172,21 +172,42 @@ def _search(text: str, web: Web) -> tuple[dict, dict, list[str]] | None:
 
 # --- the text of a cited paper --------------------------------------------------------------------
 
+def _hits(doi: str, web: Web) -> list[dict]:
+    """Records in Europe PMC that have exactly this DOI."""
+    query = urlencode({"query": f'DOI:"{doi}"', "format": "json", "resultType": "core", "pageSize": 5})
+    found = ((_json(web, f"{EPMC}/search?{query}") or {}).get("resultList") or {}).get("result") or []
+    return [h for h in found if str(h.get("doi", "")).lower() == doi]
+
+
+def _xml(hit: dict, web: Web) -> bytes | None:
+    pmcid = str(hit.get("pmcid") or "")
+    return web.get(f"{EPMC}/{pmcid}/fullTextXML") if re.fullmatch(r"PMC\d+", pmcid) and hit.get("isOpenAccess") == "Y" else None
+
+
+def fetch_paper(doi: str, web: Web) -> tuple[bytes, dict] | str:
+    """The full text of an open-access paper as XML and its record, or the reason why there is none."""
+    hits = _hits(doi, web)
+    if not hits:
+        return "not in Europe PMC"
+    for hit in hits:
+        if data := _xml(hit, web):
+            text = jats(data, hit["pmcid"])
+            if not text:
+                return "the full text could not be read"
+            if text.doi and text.doi != doi:
+                return f"Europe PMC returned another paper ({text.doi})"
+            return data, hit
+    return "no open-access full text"
+
+
 def find_text(doi: str, web: Web, work: dict | None = None) -> tuple[Draft, str] | None:
     """Full text from Europe PMC when it is open access, otherwise the abstract. Returns the text and what it is."""
     abstract = ""
-    if doi:
-        query = urlencode({"query": f'DOI:"{doi}"', "format": "json", "resultType": "core", "pageSize": 5})
-        hits = ((_json(web, f"{EPMC}/search?{query}") or {}).get("resultList") or {}).get("result") or []
-        for hit in hits:
-            if str(hit.get("doi", "")).lower() != doi:
-                continue
-            abstract = abstract or _plain(hit.get("abstractText"))
-            pmcid = str(hit.get("pmcid") or "")
-            if re.fullmatch(r"PMC\d+", pmcid) and hit.get("isOpenAccess") == "Y":
-                data = web.get(f"{EPMC}/{pmcid}/fullTextXML")
-                if data and (text := jats(data, pmcid)):
-                    return text, "full text"
+    for hit in _hits(doi, web) if doi else []:
+        abstract = abstract or _plain(hit.get("abstractText"))
+        data = _xml(hit, web)
+        if data and (text := jats(data, hit["pmcid"])):
+            return text, "full text"
     abstract = abstract or _plain((work or {}).get("abstract"))
     if len(abstract) < 80:
         return None
@@ -194,44 +215,3 @@ def find_text(doi: str, web: Web, work: dict | None = None) -> tuple[Draft, str]
     b.heading("Abstract")
     b.add(abstract)
     return b.done(), "abstract"
-
-
-def jats(data: bytes, name: str) -> Draft | None:
-    """An article in the XML format of PubMed Central."""
-    if b"<!ENTITY" in data:
-        return None
-    try:
-        root = ElementTree.fromstring(data)
-    except ElementTree.ParseError:
-        return None
-    b = _Builder(name)
-
-    def text(e: ElementTree.Element | None) -> str:
-        return clean("".join(e.itertext())) if e is not None else ""
-
-    def walk(e: ElementTree.Element, depth: int) -> None:
-        for c in e:
-            if c.tag == "sec":
-                if c.find("title") is not None:
-                    b.heading(text(c.find("title")), depth)
-                walk(c, depth + 1)
-            elif c.tag in ("fig", "table-wrap"):
-                b.add(f"{text(c.find('label'))}. {text(c.find('caption'))}", "caption")
-                rows = [" | ".join(text(x) for x in r if x.tag in ("td", "th")) for r in c.iter("tr")]
-                b.add(" ; ".join(rows), "table")
-            elif c.tag == "p":
-                b.add(text(c))
-            elif c.tag not in ("title", "label", "ref-list"):
-                walk(c, depth)
-
-    for a in root.iter("abstract"):
-        if a.get("abstract-type") in (None, "summary"):
-            b.heading("Abstract")
-            for p in a.iter("p"):
-                b.add(text(p))
-    body = root.find("body")
-    if body is None:
-        return None
-    b.role, b.title, b.depth = "other", "", 99
-    walk(body, 1)
-    return b.done() if b.draft.passages else None
