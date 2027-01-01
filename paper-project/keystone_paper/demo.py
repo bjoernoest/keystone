@@ -9,6 +9,7 @@ from urllib.parse import unquote
 
 from .compare import COMPARE
 from .extract import CITED, ITEMS
+from .review import CHECK, THEMES, WRITE
 
 
 def folder() -> Path:
@@ -34,6 +35,8 @@ class Prepared:
             asked = dict(re.findall(r"^(C\d+) (.*)$", prompt, re.M))
             return json.dumps({"checks": [{"id": i, **x["answer"]} for x in a["compare"] for i, line in asked.items()
                                           if x["claim"] in line and x["answer"]["quote"] in prompt]})
+        if system in (THEMES, WRITE, CHECK):
+            return json.dumps(self._review(a["review"], system, prompt))
         ids = {}
         for line in re.findall(r"^([CRD]\d+) (.*)$", prompt, re.M):
             for key, quote in a["keys"].items():
@@ -49,6 +52,28 @@ class Prepared:
                      "same_as": ids.get(x.get("same_as")), "not_support": x.get("not_support", []),
                      "uses": [ids[i] for i in x.get("uses", []) if i in ids]})
         return json.dumps(out)
+
+
+    @staticmethod
+    def _review(a: dict, system: str, prompt: str) -> dict:
+        ids = {quote: i for i, quote in re.findall(r"^(p\d+\.C\d+) (.*)$", prompt, re.M)}
+        if system == THEMES:
+            return {"themes": [{"name": n, "claims": [ids[q] for q in quotes if q in ids]} for n, quotes in a["themes"].items()]}
+        if system == CHECK:
+            return {"checks": [{"id": i, "holds": text not in a["wrong"], "why": a["wrong"].get(text, "")} for i, text in re.findall(r"^(s\d+) (.*)$", prompt, re.M)]}
+        name = prompt.split("\n", 1)[0].removeprefix("Section: ")
+        return {"sentences": [{"text": s["text"], "claims": [ids[q] for q in s["claims"] if q in ids]} for s in a["sentences"] if s["section"] == name]}
+
+
+def decide(paper: dict) -> None:
+    """The decisions a reader of the example would make on the possible matches."""
+    text = {x["id"]: x.get("quote") or x.get("text") for k in ("claims", "papers") for x in paper[k]}
+    for s in paper["suggestions"]:
+        if s["kind"] == "dataset":
+            s["decision"] = "same"
+        elif s["kind"] == "claim":
+            a, b = text[s["a"]], text[s["b"]]
+            s["decision"] = "opposite" if "no cost" in a and "cost" in b else "same" if a.startswith("Deep") and b.startswith("Deep") else "different"
 
 
 class PreparedWeb:

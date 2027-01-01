@@ -168,6 +168,38 @@ Give a published paper its DOI with `read ... --doi 10.1234/abc`, so that other 
 
 To publish a graph next to a paper, use `paper-graph.json`. It is plain text, and it holds quotes from the paper, so check that you may share them.
 
+## Draft a review
+
+```bash
+# Structure, tables, disagreements, gaps and references. No model needed.
+keystone-paper review roots/together/ --title "Deep roots and drought"
+
+# The same, with text
+keystone-paper review roots/together/ --title "Deep roots and drought" --llm ollama --model <name> --out review/
+```
+
+Decide on the possible matches in `report.html` first. Otherwise the same claim appears once for each paper.
+
+The evidence counts, disagreements, gaps and references are computed. The model sorts the claims into themes and words them. Each sentence must
+pass before it gets into the text:
+
+1. It names the claims it rests on, and every number in it stands in those claims or their results.
+2. In a second request, which sees only the sentence and its claims, the model confirms that the sentence says no more than they do.
+
+Sentences that fail are listed at the end with the reason. A claim that a paper only repeats from elsewhere is cited to the original,
+marked as not read.
+
+When new papers are in the graph, see which sentences need another look:
+
+```bash
+keystone-paper review roots/together/ --check review/review.json
+```
+
+It lists sentences whose claim has more or fewer independent sources than before, is now disputed, or is gone, and claims that are new.
+This needs no model.
+
+This is a draft for somebody who knows the field. It covers the papers you gave it, and it does not judge study quality or compare effect sizes.
+
 ## The graph
 
 ```
@@ -193,4 +225,5 @@ Result  --SHOWN_IN-->  Figure or table
 - Most papers outside open access are compared by their abstract. An abstract can support a claim, but it cannot show that a paper lacks it.
 - A claim that two papers put in very different words is not suggested as a match, also not with `--llm`: a shared word or two is needed to become a candidate.
 - Two papers can use different parts of one public dataset. They are then counted as one source.
+- In a review, the same model writes and checks. It can miss its own mistakes, so read the table under each section next to the text.
 - Footnotes, equations and text inside images are not read.

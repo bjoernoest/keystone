@@ -53,7 +53,7 @@ def combine(graphs: list[dict], model: Model | None = None, say: Say = lambda s:
         if g.get("sources"):
             raise GraphError(f"{g['draft']} is already a combined graph: combine the graphs of the single papers")
         s = {"key": f"p{n}", "draft": g["draft"], "title": g.get("title", ""), "doi": str(g.get("doi") or "").lower(), "sha256": g["draft_sha256"],
-             **{k: g[k] for k in ("retracted", "license") if g.get(k)}}
+             **{k: g[k] for k in ("retracted", "license", "reference") if g.get(k)}}
         for same in (s["doi"], s["sha256"]):
             if same and same in seen:
                 raise GraphError(f"{g['draft']} and {seen[same]} are the same paper")

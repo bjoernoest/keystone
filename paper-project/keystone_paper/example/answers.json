@@ -60,5 +60,79 @@
     "10.5555/invented.0003": {"title": ["A genome scan for root depth in barley"], "author": [{"family": "Brandt"}], "issued": {"date-parts": [[2019]]}, "container-title": ["Invented Genet Lett"]},
     "10.5555/invented.0004": {"title": ["Breeding for roots: a review"], "author": [{"family": "Lindqvist"}], "issued": {"date-parts": [[2020]]}, "container-title": ["Invented Rev Plant Breed"]},
     "10.5555/invented.0005": {"title": ["Scoring roots in soil cores"], "author": [{"family": "Saar"}], "issued": {"date-parts": [[2013]]}, "container-title": ["Invented Methods"]}
+  },
+  "review": {
+    "themes": {
+      "Root depth and yield under drought": [
+        "Deep rooting improves barley yield under drought.",
+        "Root depth is a main determinant of drought tolerance in barley.",
+        "Deep rooting also helped in earlier field studies.",
+        "Our results show that DRO-b improves yield under drought.",
+        "Deeper roots explain the yield gain.",
+        "The gain comes from access to deep soil water."
+      ],
+      "Yield in wet years": [
+        "DRO-b has no cost in wet years.",
+        "DRO-b has a yield cost in wet years."
+      ],
+      "Use in breeding": [
+        "Deep rooting is a promising breeding target."
+      ]
+    },
+    "sentences": [
+      {
+        "section": "Root depth and yield under drought",
+        "text": "Barley with deeper roots lost less yield in dry conditions.",
+        "claims": [
+          "Deep rooting improves barley yield under drought."
+        ]
+      },
+      {
+        "section": "Root depth and yield under drought",
+        "text": "The allele DRO-b raised grain yield under drought by 14%.",
+        "claims": [
+          "Our results show that DRO-b improves yield under drought."
+        ]
+      },
+      {
+        "section": "Root depth and yield under drought",
+        "text": "Lines with the allele also took up more water from deep soil layers.",
+        "claims": [
+          "The gain comes from access to deep soil water."
+        ]
+      },
+      {
+        "section": "Root depth and yield under drought",
+        "text": "Deep roots raise yield by 25% in all cereals.",
+        "claims": [
+          "Deep rooting improves barley yield under drought."
+        ]
+      },
+      {
+        "section": "Root depth and yield under drought",
+        "text": "Deep rooting protects barley yield in every environment.",
+        "claims": [
+          "Deep rooting improves barley yield under drought."
+        ]
+      },
+      {
+        "section": "Yield in wet years",
+        "text": "Whether DRO-b costs yield in wet years is disputed: one claim denies it, while lines with the allele yielded 6% less in a wet year.",
+        "claims": [
+          "DRO-b has no cost in wet years.",
+          "DRO-b has a yield cost in wet years."
+        ]
+      },
+      {
+        "section": "Use in breeding",
+        "text": "Deep rooting has been named as a promising target for breeding.",
+        "claims": [
+          "Deep rooting is a promising breeding target."
+        ]
+      }
+    ],
+    "wrong": {
+      "Deep rooting protects barley yield in every environment.": "The claim is about drought only."
+    }
   }
 }
