@@ -91,7 +91,7 @@ A verdict without a word-for-word sentence from the cited paper is not accepted.
 report shows how much evidence the claim has left. If you disagree, choose "Count it anyway" in `report.html`.
 When the full text was read and the sentence cites only that paper, a percentage or decimal number missing there is reported too.
 
-This sends your reference list to Crossref, doi.org and Europe PMC. Your own sentences go only to the model you chose. The check also covers
+This sends your reference list to Crossref, doi.org, Europe PMC and PubMed Central. Your own sentences go only to the model you chose. The check also covers
 retractions. It asks the model about once per cited paper, so it takes longer.
 
 ### Without these
@@ -130,7 +130,7 @@ keystone-paper collect dois.txt --out roots/ --llm openai --base-url http://gpu0
 ```
 
 `dois.txt` can be a plain list, BibTeX or CSV, or you give the DOIs on the command line. The papers come from the open-access part of
-Europe PMC. Papers that are not there are listed with the reason. For those, run `read` on your own copy and add its folder with `combine`.
+Europe PMC, or from PubMed Central when Europe PMC fails on one. Papers that are not there are listed with the reason. For those, run `read` on your own copy and add its folder with `combine`.
 
 Each paper gets a folder with its text (`paper.xml`), graph and report. The joined graph and report are in `roots/together/`. When a run stops,
 start the same command again: finished papers are not fetched or read twice. To read one again, for example with another model, delete its

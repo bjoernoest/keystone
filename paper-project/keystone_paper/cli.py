@@ -11,7 +11,7 @@ from .collect import dois, fetch, read_all, size
 from .combine import carry_over, combine, resolve, source_names
 from .extract import chunks, read_cited_paper, read_paper
 from .llm import CHUNK, Model, ModelError, choose
-from .lookup import HOSTS, PublicWeb, Web
+from .lookup import HOSTS, TEXT_HOSTS, PublicWeb, Web
 from .paper import GraphError, build, load, save
 from .read import Draft, DraftError, read_draft
 from .text import find_doi, short
@@ -153,7 +153,7 @@ def cmd_collect(a: argparse.Namespace) -> int:
     wanted, chunk = dois(a.dois), a.chunk or CHUNK[a.llm or "openai"]
     model = choose(a.llm, a.model, a.base_url) if a.llm else None
     web = PublicWeb()
-    say(f"The {len(wanted)} DOIs go to: www.ebi.ac.uk (Europe PMC)")
+    say(f"The {len(wanted)} DOIs go to: {TEXT_HOSTS}")
     if a.check_citations:
         say(f"The reference lists go to: {HOSTS}")
     papers, missing = fetch(wanted, a.out, web, say)

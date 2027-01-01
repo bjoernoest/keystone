@@ -15,7 +15,9 @@ from .jats import jats
 from .read import Draft, _Builder
 from .text import clean, find_doi
 
-HOSTS = "api.crossref.org, doi.org and www.ebi.ac.uk (Europe PMC)"
+TEXT_HOSTS = "www.ebi.ac.uk (Europe PMC) and eutils.ncbi.nlm.nih.gov (PubMed Central)"
+HOSTS = "api.crossref.org, doi.org, " + TEXT_HOSTS
+NCBI = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&tool=keystone-paper&id="
 EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 MAX_BYTES = 30_000_000
 
@@ -52,7 +54,7 @@ class PublicWeb:
                 if e.code == 404:
                     self.failures[host] = 0
                     return None
-                if e.code in (429, 502, 503) and attempt < 2:
+                if e.code in (429, 500, 502, 503, 504) and attempt < 2:
                     wait = e.headers.get("Retry-After", "")
                     time.sleep(min(int(wait), 30) if wait.isdigit() else 2 * (attempt + 1))
                     continue
@@ -181,7 +183,14 @@ def _hits(doi: str, web: Web) -> list[dict]:
 
 def _xml(hit: dict, web: Web) -> bytes | None:
     pmcid = str(hit.get("pmcid") or "")
-    return web.get(f"{EPMC}/{pmcid}/fullTextXML") if re.fullmatch(r"PMC\d+", pmcid) and hit.get("isOpenAccess") == "Y" else None
+    if not re.fullmatch(r"PMC\d+", pmcid) or hit.get("isOpenAccess") != "Y":
+        return None
+    try:
+        if data := web.get(f"{EPMC}/{pmcid}/fullTextXML"):
+            return data
+    except Unreachable:
+        pass  # Europe PMC fails on some articles for good; PubMed Central has the same ones
+    return web.get(NCBI + pmcid[3:])
 
 
 def fetch_paper(doi: str, web: Web) -> tuple[bytes, dict] | str:

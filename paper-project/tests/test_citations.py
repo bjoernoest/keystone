@@ -40,6 +40,8 @@ class Web:
             return b'{"responseCode": 1}' if url.split("handles/")[1] in self.elsewhere else None
         if "/search?" in url:
             return json.dumps({"resultList": {"result": list(self.hits)}}).encode()
+        if "ncbi.nlm" in url:
+            return self.texts.get("ncbi" + url.split("id=")[1])
         return self.texts.get(url.split("/rest/")[1].split("/")[0])
 
 
@@ -89,6 +91,11 @@ JATS = b"""<?xml version="1.0"?><!DOCTYPE article PUBLIC "x" "y.dtd"><article><f
 <body><sec><title>Results</title><p>Roots saved 12% of the yield <xref>[1]</xref>.</p><sec><title>Detail</title><p>More.</p></sec>
 <table-wrap><label>Table 1</label><caption><p>Means</p></caption><table><tr><th>A</th><td>4.1</td></tr></table></table-wrap></sec></body>
 <back><ref-list><ref><p>Hidden</p></ref></ref-list></back></article>"""
+
+
+def test_pubmed_central_helps_when_europe_pmc_fails():
+    web = Web(hits=[{"doi": "10.1234/smith", "pmcid": "PMC1", "isOpenAccess": "Y"}], texts={"ncbi1": JATS}, down=["fullTextXML"])
+    assert lookup.find_text("10.1234/smith", web)[1] == "full text" and lookup.fetch_paper("10.1234/smith", web)[0] == JATS
 
 
 def test_full_text_or_abstract():
@@ -241,9 +248,12 @@ def test_live_services():
     assert status("Vaswani A. Attention is all you need (2017)", web, "10.48550/arxiv.1706.03762")[0] == "elsewhere"
     text, kind = lookup.find_text(doi, web)
     assert kind == "full text" and len(text.passages) > 20 and any(p.role == "results" or p.role == "methods" for p in text.passages)
-    wanted = ["10.1038/s41586-021-03819-2", "10.1186/s13059-014-0550-8", "10.1371/journal.pmed.0020124", "10.1093/nar/gkaa994", "10.1016/S0140-6736(97)11096-0", "10.1234/none"]
+    wanted = ["10.1038/s41586-021-03819-2", "10.1186/s13059-014-0550-8", "10.1371/journal.pmed.0020124", "10.1093/nar/gkaa994", "10.1016/S0140-6736(97)11096-0", "10.1234/none", "10.1371/journal.pone.0185809", "10.1186/s12870-019-1899-3"]
     for doi in wanted:
-        got = lookup.fetch_paper(doi.lower(), web)
+        try:
+            got = lookup.fetch_paper(doi.lower(), web)
+        except lookup.Unreachable as e:
+            got = str(e)
         if isinstance(got, str):
             print(doi, got)
             continue
