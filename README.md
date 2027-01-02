@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/keystone-pixel.gif" alt="Pixel art: five citations hold up a bridge's keystone, a robot finds they are one source, verifies with two independent ones, and crosses" width="860">
+</p>
+
 # Keystone
 
 *Don't build on a keystone you haven't inspected.*
