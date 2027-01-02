@@ -231,7 +231,15 @@ def cmd_review(a: argparse.Namespace) -> int:
     model = choose(a.llm, a.model, a.base_url) if a.llm else None
     if model:
         say(f"The claims go to: {model.goes_to}")
-    made = reviewing.draft(paper, a.title, model, a.chunk or CHUNK[a.llm or "openai"], say)
+    checker = None
+    if a.check_model or a.check_llm or a.check_base_url:
+        if not model:
+            raise ModelError("a model for the second check needs one that writes: add --llm")
+        # A server given for writing is used for checking too, unless the check names another kind or address.
+        checker = choose(a.check_llm or a.llm, a.check_model or (a.model if not a.check_llm else None),
+                         a.check_base_url or (a.base_url if not a.check_llm else None))
+        say(f"The second check goes to: {checker.goes_to}")
+    made = reviewing.draft(paper, a.title, model, a.chunk or CHUNK[a.llm or "openai"], say, checker)
     out.mkdir(parents=True, exist_ok=True)
     (out / "review.md").write_text(reviewing.markdown(paper, made), "utf-8")
     (out / "review.json").write_text(json.dumps(made, indent=2, ensure_ascii=False) + "\n", "utf-8")
@@ -333,6 +341,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--model")
     s.add_argument("--base-url")
     s.add_argument("--chunk", type=int)
+    s.add_argument("--check-model", help="another model for the second check, so that no model checks its own text")
+    s.add_argument("--check-llm", choices=list(CHUNK), help="when the checking model is reached in another way than the writing one")
+    s.add_argument("--check-base-url")
     s.add_argument("--force", action="store_true", help="replace an existing draft")
     s.add_argument("--check", type=Path, metavar="REVIEW.JSON", help="list what to look at again in an earlier review, without a model")
     s.set_defaults(fn=cmd_review)

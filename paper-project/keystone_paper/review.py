@@ -143,7 +143,7 @@ def _gate(ev: Evidence, text: str, cites: list[str], allowed: set[str]) -> str:
     return ""
 
 
-def _write(ev: Evidence, name: str, ids: list[str], model: Model, say: Say, dropped: list[dict]) -> list[dict]:
+def _write(ev: Evidence, name: str, ids: list[str], model: Model, checker: Model, say: Say, dropped: list[dict]) -> list[dict]:
     chosen = ids[:PER_SECTION]
     cards = {i: ev.card(i) for i in chosen}
     say(f"Writing: {name}")
@@ -161,7 +161,7 @@ def _write(ev: Evidence, name: str, ids: list[str], model: Model, say: Say, drop
         say(f"Checking {len(batch)} sentences")
         ask = "\n\n".join(f"{k} {s['text']}\n" + "\n".join("  " + line for c in s["claims"] for line in cards[c].splitlines()) for k, s in batch.items())
         try:
-            said = {str(a.get("id")): a for a in _list(ask_json(model, CHECK, f"<text>\n{ask.replace('</text>', '')}\n</text>", say), "checks")}
+            said = {str(a.get("id")): a for a in _list(ask_json(checker, CHECK, f"<text>\n{ask.replace('</text>', '')}\n</text>", say), "checks")}
         except ModelError as e:
             said = {k: {"why": f"the check gave no answer ({e})"} for k in batch}
         for k, s in batch.items():
@@ -173,7 +173,9 @@ def _write(ev: Evidence, name: str, ids: list[str], model: Model, say: Say, drop
     return passed
 
 
-def draft(paper: dict, title: str = "", model: Model | None = None, size: int = 24_000, say: Say = lambda s: None) -> dict:
+def draft(paper: dict, title: str = "", model: Model | None = None, size: int = 24_000, say: Say = lambda s: None,
+          checker: Model | None = None) -> dict:
+    """``checker`` does the second check. Without one, the model that writes also checks."""
     ev = Evidence(paper)
     ids, dropped, notes = ev.usable(), [], []
     if not ids:
@@ -182,7 +184,7 @@ def draft(paper: dict, title: str = "", model: Model | None = None, size: int = 
     if model:
         for name, mine in _themes(ev, ids, model, size, say).items():
             try:
-                sentences = _write(ev, name, mine, model, say, dropped)
+                sentences = _write(ev, name, mine, model, checker or model, say, dropped)
             except ModelError as e:
                 sentences = []
                 notes.append(f"Section not written: {name} ({e}).")
@@ -194,7 +196,8 @@ def draft(paper: dict, title: str = "", model: Model | None = None, size: int = 
     for s in sections:
         for x in s["sentences"]:
             x["keys"] = [ev.keys[c] for c in x["claims"]]
-    return {"format": FORMAT, "title": title or "Review draft", "model": model.name if model else "", "sections": sections, "left_out": dropped,
+    return {"format": FORMAT, "title": title or "Review draft", "model": model.name if model else "",
+            "checked_by": (checker or model).name if model else "", "sections": sections, "left_out": dropped,
             "notes": notes, "evidence": snapshot, "opposite": [sorted((ev.keys[a], ev.keys[b])) for a, b in ev.opposite]}
 
 
@@ -265,6 +268,9 @@ def markdown(paper: dict, review: dict) -> str:
             "- It is not a systematic review. Study quality, effect sizes and the search for papers were not assessed.",
             f"- {_count(ev.result['unchecked_links'], 'link')} between claims and evidence {'is' if ev.result['unchecked_links'] == 1 else 'are'} a model's proposal that nobody has confirmed.",
             "- Independent sources are separate datasets. A range means the data behind some evidence is unknown or may be the same."]
+    if review["model"]:
+        other = review.get("checked_by", review["model"])
+        out.append(f"- Written by {review['model']}, checked by " + ("the same model, which can miss its own mistakes." if other == review["model"] else f"{other}."))
     if open_:
         out.append(f"- {'1 possible match is' if open_ == 1 else f'{open_} possible matches are'} undecided, so the same claim may appear twice.")
     out += [f"- {n}" for n in review["notes"]]

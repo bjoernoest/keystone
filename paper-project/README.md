@@ -186,6 +186,9 @@ pass before it gets into the text:
 1. It names the claims it rests on, and every number in it stands in those claims or their results.
 2. In a second request, which sees only the sentence and its claims, the model confirms that the sentence says no more than they do.
 
+Use a second model for that check when you can, for example `--check-model <other name>` on the same server. Add `--check-llm` and
+`--check-base-url` when it is somewhere else.
+
 Sentences that fail are listed at the end with the reason. A claim that a paper only repeats from elsewhere is cited to the original,
 marked as not read.
 
@@ -225,5 +228,6 @@ Result  --SHOWN_IN-->  Figure or table
 - Most papers outside open access are compared by their abstract. An abstract can support a claim, but it cannot show that a paper lacks it.
 - A claim that two papers put in very different words is not suggested as a match, also not with `--llm`: a shared word or two is needed to become a candidate.
 - Two papers can use different parts of one public dataset. They are then counted as one source.
-- In a review, the same model writes and checks. It can miss its own mistakes, so read the table under each section next to the text.
+- In a review, one model writes and checks unless you name a second one with `--check-model`. It can miss its own mistakes, so read the table
+  under each section next to the text.
 - Footnotes, equations and text inside images are not read.
