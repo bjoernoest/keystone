@@ -34,6 +34,9 @@ def _score(paper: dict, draft: Draft | None, g, flat, careful) -> dict:
 
     rows = []
     circles: set[frozenset] = set()
+    # Many papers name their main sections after the subject. Without a results section, such a section is the main text.
+    named = any(x["role"] == "results" for x in paper["claims"] + paper["results"])
+    quiet = ("introduction", "methods", "other") if named else ("introduction", "methods")
     for cid, same in members.items():
         up = g.python_upstream([cid], "SUPPORTED_BY") - {cid}
         evidence = sorted(x for x in up if x not in top)
@@ -62,7 +65,7 @@ def _score(paper: dict, draft: Draft | None, g, flat, careful) -> dict:
                 if x.get("check", {}).get("numbers") and not failed(x):
                     find("cited-number", f"{', '.join(x['check']['numbers'])} is not in the cited paper",
                          f"The full text of {short(papers[x['to']]['text'])} does not hold this number.", c["id"], x["to"])
-        background = all(c["role"] in ("introduction", "methods", "other") for c in same)
+        background = all(c["role"] in quiet for c in same)
         if not direct and not retracted and not wrong:
             if background:
                 find("uncited", "Statement without a source", "No citation and no result of this paper stands behind it.", cid)

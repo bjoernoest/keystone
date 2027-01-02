@@ -85,6 +85,15 @@ def test_a_circle_gives_no_support_but_one_finding():
     assert rows(p) == {"C1": (0, 0), "C2": (0, 0), "C3": (0, 0)} and [k for k, _ in kinds(p)] == ["circular"]
 
 
+def test_a_paper_without_a_results_section_has_its_claims_in_the_main_text():
+    p = small([("C1", []), ("C2", ["R1"])], results=[("R1", [])])
+    for x in p["claims"] + p["results"]:
+        x["role"] = "other"
+    assert kinds(p) == {("unsupported", "C1")}
+    p["results"][0]["role"] = "results"
+    assert kinds(p) == {("uncited", "C1")}
+
+
 def test_repeated_claims_share_their_evidence():
     p = small([("C1", []), ("C2", ["R1"])], results=[("R1", [])])
     p["claims"][0]["same_as"] = "C2"

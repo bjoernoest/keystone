@@ -128,3 +128,21 @@ def test_command_line(tmp_path, capsys):
     assert main(["review", graphs, "--check", str(tmp_path / "combined" / "review" / "review.json")]) == 0
     assert "Nothing in the review needs another look" in capsys.readouterr().out
     assert main(["review", str(tmp_path)]) == 1
+
+
+def test_a_second_model_can_do_the_check(joined, tmp_path, monkeypatch):
+    writer, checker = M(("Deep roots help.", ["p1.C1"])), M(holds=False)
+    checker.name = "other"
+    made = draft(joined, model=writer, checker=checker)
+    assert kept(made) == [] and len(checker.prompts) == 1 and len(writer.prompts) == 2
+    assert "checked by other." in markdown(joined, made) and "which can miss its own mistakes" in markdown(joined, draft(joined, model=writer))
+    (tmp_path / "g.json").write_text(json.dumps(joined))
+    asked = []
+    monkeypatch.setattr("keystone_paper.cli.choose", lambda *a: asked.append(a) or (writer if len(asked) % 2 else checker))
+
+    def go(*x):
+        asked.clear()
+        return main(["review", str(tmp_path / "g.json"), "--out", str(tmp_path / "r"), "--force", *x]), asked[1:]
+    assert go("--llm", "openai", "--model", "a", "--base-url", "http://x/v1", "--check-model", "b") == (0, [("openai", "b", "http://x/v1")])
+    assert go("--llm", "openai", "--model", "a", "--base-url", "http://x/v1", "--check-llm", "claude") == (0, [("claude", None, None)])
+    assert go("--check-model", "b")[0] == 1
