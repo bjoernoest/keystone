@@ -8,3 +8,4 @@ bench/gate/results-scripted*
 .env
 .keystone/
 demo/langgraph_upgrade/.wheels/
+paper-demo/

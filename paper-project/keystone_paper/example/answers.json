@@ -1,0 +1,64 @@
+{
+  "claims": [
+    {"quote": "The allele raised grain yield under drought by 18%."},
+    {"quote": "Deeper roots explain the yield gain."},
+    {"quote": "DRO-b has no cost in wet years."},
+    {"quote": "Breeders can use DRO-b without a yield penalty."},
+    {"quote": "Root depth is a main determinant of drought tolerance in barley [1-3]."},
+    {"quote": "Yield losses from drought will double by 2050."},
+    {"quote": "Deep rooting is a promising breeding target [4]."},
+    {"quote": "Our results show that DRO-b improves yield under drought."},
+    {"quote": "The gain comes from access to deep soil water."},
+    {"quote": "Because the allele is safe in wet years, it can be used in all environments."},
+    {"quote": "The allele is safe in wet years because breeders can use it in all environments."},
+    {"quote": "Deep rooting also helped in earlier field studies [1,2]."},
+    {"quote": "DRO-b doubles yield in every environment.", "always": true}
+  ],
+  "results": [
+    {"quote": "Under drought, lines with DRO-b yielded 14.2% more grain than lines without it (Table 1)."},
+    {"quote": "Lines with DRO-b had roots that reached 21 cm deeper (Figure 1)."},
+    {"quote": "Root depth and yield were correlated across the 48 lines (r = 0.61, Figure 2)."},
+    {"quote": "Lines with DRO-b took up more water below 80 cm (Table 2)."}
+  ],
+  "datasets": [
+    {"name": "Falkenberg rainout trial", "quote": "We grew 48 near-isogenic lines in the Falkenberg rainout trial with four replicates per line."}
+  ],
+  "keys": {
+    "gain18": "raised grain yield under drought by 18%", "roots": "Deeper roots explain", "nocost": "has no cost in wet years",
+    "penalty": "without a yield penalty", "improves": "improves yield under drought", "water": "access to deep soil water",
+    "everywhere": "Because the allele is safe", "safe": "safe in wet years because", "r_yield": "yielded 14.2% more",
+    "r_depth": "21 cm deeper", "r_corr": "were correlated across", "r_water": "more water below 80 cm", "trial": "Falkenberg rainout trial:"
+  },
+  "links": [
+    {"id": "gain18", "supported_by": ["r_yield"], "same_as": "improves"},
+    {"id": "improves", "supported_by": ["r_yield"]},
+    {"id": "roots", "supported_by": ["r_depth", "r_corr", "water"]},
+    {"id": "water", "supported_by": ["r_water"]},
+    {"id": "nocost"},
+    {"id": "penalty", "supported_by": ["nocost"]},
+    {"id": "everywhere", "supported_by": ["safe"]},
+    {"id": "safe", "supported_by": ["everywhere"]},
+    {"id": "r_yield", "uses": ["trial"]},
+    {"id": "r_depth", "uses": ["trial"]},
+    {"id": "r_corr", "uses": ["trial"]}
+  ],
+  "cited": [
+    {"when": "200 lines from the Nordic", "answer": {"review": false, "datasets": [{"name": "Nordic Barley Panel", "quote": "We analysed root depth and yield of 200 lines from the Nordic Barley Panel grown in 2014.", "same_as": null}]}},
+    {"when": "Yield records and root scores", "answer": {"review": false, "datasets": [{"name": "Nordic Barley Panel", "quote": "Yield records and root scores were taken from the Nordic Barley Panel.", "same_as": "D2"}]}},
+    {"when": "9,000 markers", "answer": {"review": false, "datasets": [{"name": "the Nordic Barley Panel", "quote": "Root depth of the Nordic Barley Panel was tested against 9,000 markers.", "same_as": null}]}}
+  ],
+  "compare": [
+    {"claim": "Root depth is a main", "answer": {"verdict": "supported", "quote": "Lines with deeper roots lost less yield in the dry season.", "difference": ""}},
+    {"claim": "Root depth is a main", "answer": {"verdict": "supported", "quote": "Deep roots went along with stable yield in three dry field seasons.", "difference": ""}},
+    {"claim": "Root depth is a main", "answer": {"verdict": "different", "quote": "All plants were watered, so this study says nothing about drought tolerance.", "difference": "The study did not test drought."}},
+    {"claim": "Deep rooting also helped", "answer": {"verdict": "supported", "quote": "Lines with deeper roots lost less yield in the dry season.", "difference": ""}},
+    {"claim": "Deep rooting also helped", "answer": {"verdict": "supported", "quote": "Deep roots went along with stable yield in three dry field seasons.", "difference": ""}}
+  ],
+  "registry": {
+    "10.5555/invented.0001": {"title": ["Root depth predicts barley yield under drought"], "author": [{"family": "Halvorsen"}], "issued": {"date-parts": [[2016]]}, "container-title": ["Invented J Crop Sci"]},
+    "10.5555/invented.0002": {"title": ["Deep roots and yield stability in spring barley"], "author": [{"family": "Mikkola"}], "issued": {"date-parts": [[2018]]}, "container-title": ["Invented Field Stud"]},
+    "10.5555/invented.0003": {"title": ["A genome scan for root depth in barley"], "author": [{"family": "Brandt"}], "issued": {"date-parts": [[2019]]}, "container-title": ["Invented Genet Lett"]},
+    "10.5555/invented.0004": {"title": ["Breeding for roots: a review"], "author": [{"family": "Lindqvist"}], "issued": {"date-parts": [[2020]]}, "container-title": ["Invented Rev Plant Breed"]},
+    "10.5555/invented.0005": {"title": ["Scoring roots in soil cores"], "author": [{"family": "Saar"}], "issued": {"date-parts": [[2013]]}, "container-title": ["Invented Methods"]}
+  }
+}

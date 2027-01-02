@@ -1,0 +1,51 @@
+{
+ "format": 1,
+ "draft": "halvorsen2016.tex",
+ "draft_sha256": "",
+ "model": "",
+ "title": "Root depth predicts barley yield under drought",
+ "doi": "10.5555/invented.0001",
+ "claims": [
+  {
+   "id": "C1",
+   "quote": "Deep rooting improves barley yield under drought.",
+   "section": "Abstract",
+   "role": "abstract",
+   "passage": "p1",
+   "supported_by": [
+    {
+     "to": "R1",
+     "by": "author"
+    }
+   ]
+  }
+ ],
+ "results": [
+  {
+   "id": "R1",
+   "quote": "Lines with deeper roots lost less yield in the dry season.",
+   "section": "Results",
+   "role": "results",
+   "passage": "p2",
+   "shown_in": [
+    "Figure 1"
+   ],
+   "uses": [
+    {
+     "to": "D1",
+     "by": "author"
+    }
+   ]
+  }
+ ],
+ "datasets": [
+  {
+   "id": "D1",
+   "name": "Nordic Barley Panel (PRJEB00001)",
+   "quote": "We analysed root depth and yield of 200 lines from the Nordic Barley Panel (PRJEB00001)."
+  }
+ ],
+ "papers": [],
+ "rejected": [],
+ "notes": []
+}
