@@ -52,7 +52,8 @@ def combine(graphs: list[dict], model: Model | None = None, say: Say = lambda s:
     for n, g in enumerate(graphs, 1):
         if g.get("sources"):
             raise GraphError(f"{g['draft']} is already a combined graph: combine the graphs of the single papers")
-        s = {"key": f"p{n}", "draft": g["draft"], "title": g.get("title", ""), "doi": str(g.get("doi") or "").lower(), "sha256": g["draft_sha256"]}
+        s = {"key": f"p{n}", "draft": g["draft"], "title": g.get("title", ""), "doi": str(g.get("doi") or "").lower(), "sha256": g["draft_sha256"],
+             **{k: g[k] for k in ("retracted", "license") if g.get(k)}}
         for same in (s["doi"], s["sha256"]):
             if same and same in seen:
                 raise GraphError(f"{g['draft']} and {seen[same]} are the same paper")
@@ -70,7 +71,10 @@ def combine(graphs: list[dict], model: Model | None = None, say: Say = lambda s:
         results = [r for r in out["results"] if r["source"] == s["key"]]
         if p and results:  # what others cite is this paper, and here is what it rests on
             p["uses"] = [{"to": r["id"], "by": "combined"} for r in results]
-        if (p or {}).get("retracted"):
+        if s.get("retracted") and p:
+            p["retracted"] = True
+        if s.get("retracted") or (p or {}).get("retracted"):
+            out["notes"].append(f"{s['key']} ({short(s['title'] or s['draft'])}) is retracted. Its results give no support.")
             for r in results:
                 r["retracted"] = True
     _suggest(out, model, say)

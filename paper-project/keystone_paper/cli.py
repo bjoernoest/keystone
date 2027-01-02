@@ -7,10 +7,11 @@ from pathlib import Path
 
 from . import __version__, cited, report
 from .checks import recheck, score
+from .collect import dois, fetch, read_all, size
 from .combine import carry_over, combine, resolve, source_names
 from .extract import chunks, read_cited_paper, read_paper
 from .llm import CHUNK, Model, ModelError, choose
-from .lookup import HOSTS, PublicWeb, Web
+from .lookup import HOSTS, TEXT_HOSTS, PublicWeb, Web
 from .paper import GraphError, build, load, save
 from .read import Draft, DraftError, read_draft
 from .text import find_doi, short
@@ -40,17 +41,20 @@ def summary(paper: dict, result: dict, out: Path) -> None:
 
 
 def run(draft_path: Path, model: Model, size: int, out: Path, folder: Path | None, retractions: bool,
-        web: Web | None = None, doi: str = "") -> dict:
+        web: Web | None = None, doi: str = "",
+        record: dict | None = None, brief: bool = False) -> dict:
     """``web`` is given when citations are to be looked up."""
     graph = out / "paper-graph.json"
     draft = read_draft(draft_path)
-    say(f"The text goes to: {model.goes_to}")
-    if web:
+    if not brief:
+        say(f"The text goes to: {model.goes_to}")
+    if web and not brief:
         say(f"The reference list goes to: {HOSTS}")
-    elif retractions:
+    elif retractions and not brief:
         say("DOIs of the references go to: api.crossref.org")
     paper = read_paper(draft, model, size, say)
-    paper["doi"] = doi
+    paper["doi"] = doi or draft.doi
+    paper.update({k: v for k, v in (record or {}).items() if v})
     texts: dict[str, Draft] = {}
     if folder:
         pairs, problems = cited.match(folder, paper["papers"], say)
@@ -68,8 +72,10 @@ def run(draft_path: Path, model: Model, size: int, out: Path, folder: Path | Non
         say("Asking Crossref about retractions")
         cited.check_retractions(paper, say=say)
     out.mkdir(parents=True, exist_ok=True)
+    result = write(paper, draft, out)
     save(paper, graph)
-    summary(paper, write(paper, draft, out), out)
+    if not brief:
+        summary(paper, result, out)
     return paper
 
 
@@ -141,6 +147,38 @@ def cmd_score(a: argparse.Namespace) -> int:
         say("Without --draft, the numbers in the abstract are not checked.")
     summary(paper, result, out)
     return 0
+
+
+def cmd_collect(a: argparse.Namespace) -> int:
+    wanted, chunk = dois(a.dois), a.chunk or CHUNK[a.llm or "openai"]
+    model = choose(a.llm, a.model, a.base_url) if a.llm else None
+    web = PublicWeb()
+    say(f"The {len(wanted)} DOIs go to: {TEXT_HOSTS}")
+    if a.check_citations:
+        say(f"The reference lists go to: {HOSTS}")
+    papers, missing = fetch(wanted, a.out, web, say)
+    total = [0, 0]
+    for doi, (_, draft, record) in papers.items():
+        characters, cites, parts = size(draft, chunk)
+        total = [total[0] + characters, total[1] + parts]
+        print(f"{doi}: {short(draft.title)}\n    {characters} characters, {len(draft.refs)} references, {cites} citations, {parts} parts"
+              + (f", {record['license']}" if record.get("license") else "") + (", RETRACTED" if record.get("retracted") else ""))
+    for doi, why in missing.items():
+        print(f"{doi}: NOT USED, {why}")
+    print(f"\n{len(papers)} of {len(wanted)} papers, about {total[0] // 4000} thousand tokens of text in {total[1]} parts.")
+    if not model:
+        print("Add --llm to read them.")
+        return 0 if papers else 1
+    say(f"The papers go to: {model.goes_to}")
+    done, failed = read_all(papers, lambda doi, path, record: run(path, model, chunk, path.parent, None, False, web if a.check_citations else None,
+                                                                   doi, record, brief=True), say)
+    for doi, why in failed.items():
+        print(f"{doi}: not read, {why}")
+    print(f"\n{len(done)} of {len(papers)} papers have a graph in {a.out}.")
+    if len(done) < 2:
+        return 0 if done else 1
+    a.graphs, a.out, a.update = done, a.out / "together", True
+    return cmd_combine(a)
 
 
 def cmd_combine(a: argparse.Namespace) -> int:
@@ -229,6 +267,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path)
     s.add_argument("--db", type=Path, help="also save the graph as a Relate database at this new path")
     s.set_defaults(fn=cmd_score)
+    s = sub.add_parser("collect", help="fetch open-access papers by DOI, build a graph of each, and join them")
+    s.add_argument("dois", nargs="+", help="DOIs, or files that hold them")
+    s.add_argument("--out", type=Path, required=True)
+    s.add_argument("--llm", choices=list(CHUNK), help="without it, the papers are only fetched and listed")
+    s.add_argument("--model")
+    s.add_argument("--base-url")
+    s.add_argument("--chunk", type=int)
+    s.add_argument("--check-citations", action="store_true", help="also check the references of every paper; this takes much longer")
+    s.set_defaults(fn=cmd_collect)
     s = sub.add_parser("combine", help="join the graphs of several papers and see what they rest on together")
     s.add_argument("graphs", nargs="+", type=Path, help="paper-graph.json files, or the folders they are in")
     s.add_argument("--out", type=Path, required=True)
