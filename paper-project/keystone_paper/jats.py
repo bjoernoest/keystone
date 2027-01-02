@@ -97,6 +97,13 @@ def jats(data: bytes, name: str) -> Draft | None:
     b.draft.title = _all(meta.find("title-group/article-title")) if meta is not None else ""
     b.draft.doi = next((_all(x).lower() for x in (meta if meta is not None else []) if x.tag == "article-id" and x.get("pub-id-type") == "doi"), "")
 
+    if meta is not None:
+        people = [_all(n) for n in meta.iterfind("contrib-group/contrib[@contrib-type='author']/name/surname")]
+        years = [_all(y) for y in meta.iterfind("pub-date/year")]
+        b.draft.reference = ". ".join(x for x in [
+            ", ".join(people[:3]) + (" et al" if len(people) > 3 else ""), f"({min(years)})" if years else "", b.draft.title.rstrip("."),
+            _all(root.find(".//journal-title"))] if x)
+
     def walk(e: ElementTree.Element, depth: int) -> None:
         for c in e:
             if c.tag == "sec":

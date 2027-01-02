@@ -37,6 +37,7 @@ class Draft:
     sha256: str = ""
     title: str = ""
     doi: str = ""
+    reference: str = ""  # how to cite this paper, when the file says so
 
     def __post_init__(self) -> None:
         self._cites: dict[str, list[Citation]] = {}

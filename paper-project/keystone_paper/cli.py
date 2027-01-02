@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from . import __version__, cited, report
 from .checks import recheck, score
+from . import review as reviewing
 from .collect import dois, fetch, read_all, size
 from .combine import carry_over, combine, resolve, source_names
 from .extract import chunks, read_cited_paper, read_paper
@@ -208,6 +210,37 @@ def cmd_combine(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_review(a: argparse.Namespace) -> int:
+    graph = a.graph / "paper-graph.json" if a.graph.is_dir() else a.graph
+    paper = load(graph)
+    if a.check:
+        try:
+            old = reviewing.validate(json.loads(a.check.read_text("utf-8")))
+        except ValueError as e:
+            raise GraphError(f"{a.check}: {e}") from e
+        found = reviewing.changes(paper, old)
+        for x in found:
+            print(f"- {x['section'] + ': ' if x['section'] else ''}{x['text']}\n    {x['why']}")
+        print(f"\n{len(found)} things to look at again." if found else "Nothing in the review needs another look.")
+        return 0
+    out = a.out or graph.parent / "review"
+    if (out / "review.md").exists() and not a.force:
+        say(f"{out / 'review.md'} exists and may hold your text. Use another --out, --force to replace it, or --check {out / 'review.json'} "
+            "to see what changed.")
+        return 2
+    model = choose(a.llm, a.model, a.base_url) if a.llm else None
+    if model:
+        say(f"The claims go to: {model.goes_to}")
+    made = reviewing.draft(paper, a.title, model, a.chunk or CHUNK[a.llm or "openai"], say)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "review.md").write_text(reviewing.markdown(paper, made), "utf-8")
+    (out / "review.json").write_text(json.dumps(made, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    written = sum(len(s["sentences"]) for s in made["sections"])
+    print(f"{len(made['sections'])} sections" + (f", {written} sentences, {len(made['left_out'])} left out after the checks" if model else
+                                                   ", without text. Add --llm to have them written") + f".\nOpen {out / 'review.md'}.")
+    return 0
+
+
 def cmd_recheck(a: argparse.Namespace) -> int:
     paper = load(a.graph)
     try:
@@ -223,7 +256,7 @@ def cmd_recheck(a: argparse.Namespace) -> int:
 
 
 def cmd_demo(a: argparse.Namespace) -> int:
-    from .demo import Prepared, PreparedWeb, folder
+    from .demo import Prepared, PreparedWeb, decide, folder
     say("Example with an invented paper and prepared answers. No model is used and nothing is sent, "
         "also where the steps below name an address.")
     out = a.out or Path("paper-demo")
@@ -232,7 +265,15 @@ def cmd_demo(a: argparse.Namespace) -> int:
     for x in recheck(paper, ["Table 2"])["sentences"]:
         print(f"{x['id']:>4}  {x['section']}: {x['quote']}")
     print("\nJoined with the graphs of two other invented papers:")
-    return main(["combine", str(out), *map(str, sorted((folder() / "graphs").iterdir())), "--out", str(out / "combined"), "--update"])
+    both = out / "combined"
+    main(["combine", str(out), *map(str, sorted((folder() / "graphs").iterdir())), "--out", str(both), "--update"])
+    print("\nA review drafted from them, after deciding on three of the matches:")
+    joined = load(both / "paper-graph.json")
+    decide(joined)
+    made = reviewing.draft(joined, "Deep roots and barley under drought (invented example)", Prepared(), say=say)
+    (both / "review.md").write_text(reviewing.markdown(joined, made), "utf-8")
+    print(f"Open {both / 'review.md'}.")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -284,6 +325,17 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--model")
     s.add_argument("--base-url")
     s.set_defaults(fn=cmd_combine)
+    s = sub.add_parser("review", help="draft a review from a joined graph")
+    s.add_argument("graph", type=Path, help="the joined paper-graph.json, or its folder")
+    s.add_argument("--title", default="")
+    s.add_argument("--out", type=Path, help="output folder (default: review/ next to the graph)")
+    s.add_argument("--llm", choices=list(CHUNK), help="without it you get the tables, disagreements and gaps, but no text")
+    s.add_argument("--model")
+    s.add_argument("--base-url")
+    s.add_argument("--chunk", type=int)
+    s.add_argument("--force", action="store_true", help="replace an existing draft")
+    s.add_argument("--check", type=Path, metavar="REVIEW.JSON", help="list what to look at again in an earlier review, without a model")
+    s.set_defaults(fn=cmd_review)
     s = sub.add_parser("recheck", help="list the sentences that rest on a figure, table, dataset, result or cited paper")
     s.add_argument("graph", type=Path)
     s.add_argument("changed", nargs="+", help='for example "Figure 3"')
