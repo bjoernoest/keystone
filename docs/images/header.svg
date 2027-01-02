@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="566" viewBox="0 0 1240 566" role="img">
+<rect width="1240" height="566" fill="#f6f4ef" />
+<text x="56" y="56" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#6b6f78" font-weight="600" letter-spacing="0.09em">KEYSTONE · HOW MUCH IS THIS CLAIM ACTUALLY STANDING ON?</text>
+<text x="56" y="98" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="29" fill="#12151b" font-weight="700">Five citations.</text>
+<text x="56" y="134" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="29" fill="#a93226" font-weight="700">One line of evidence.</text>
+<rect x="56" y="176" width="760" height="312" rx="12" fill="#fffdf8" stroke="#ddd8cc" stroke-width="1" />
+<line x1="192" y1="326" x2="343" y2="234" stroke="#9aa0a8" stroke-width="1.4" stroke-linecap="round" opacity="0.9" />
+<path d="M 369 234 Q 465.82 288.04 570 326" fill="none" stroke="#a93226" stroke-width="1.8" opacity="0.75" stroke-linecap="round" />
+<line x1="192" y1="326" x2="343" y2="280" stroke="#9aa0a8" stroke-width="1.4" stroke-linecap="round" opacity="0.9" />
+<path d="M 369 280 Q 467.66 311.04 570 326" fill="none" stroke="#a93226" stroke-width="1.8" opacity="0.75" stroke-linecap="round" />
+<line x1="192" y1="326" x2="343" y2="326" stroke="#9aa0a8" stroke-width="1.4" stroke-linecap="round" opacity="0.9" />
+<path d="M 369 326 Q 469.5 334.04 570 326" fill="none" stroke="#a93226" stroke-width="1.8" opacity="0.75" stroke-linecap="round" />
+<line x1="192" y1="326" x2="343" y2="372" stroke="#9aa0a8" stroke-width="1.4" stroke-linecap="round" opacity="0.9" />
+<path d="M 369 372 Q 471.34 357.04 570 326" fill="none" stroke="#a93226" stroke-width="1.8" opacity="0.75" stroke-linecap="round" />
+<line x1="192" y1="326" x2="343" y2="418" stroke="#9aa0a8" stroke-width="1.4" stroke-linecap="round" opacity="0.9" />
+<path d="M 369 418 Q 473.18 380.04 570 326" fill="none" stroke="#a93226" stroke-width="1.8" opacity="0.75" stroke-linecap="round" />
+<rect x="102" y="304" width="92" height="44" rx="10" fill="#00938a" />
+<text x="148" y="331" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="13.5" fill="#ffffff" font-weight="600" text-anchor="middle">claim</text>
+<circle cx="356" cy="234" r="13" fill="#f6f4ef" stroke="#9aa0a8" stroke-width="1.5" />
+<text x="356" y="238" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#6b6f78" text-anchor="middle">1</text>
+<circle cx="356" cy="280" r="13" fill="#f6f4ef" stroke="#9aa0a8" stroke-width="1.5" />
+<text x="356" y="284" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#6b6f78" text-anchor="middle">2</text>
+<circle cx="356" cy="326" r="13" fill="#f6f4ef" stroke="#9aa0a8" stroke-width="1.5" />
+<text x="356" y="330" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#6b6f78" text-anchor="middle">3</text>
+<circle cx="356" cy="372" r="13" fill="#f6f4ef" stroke="#9aa0a8" stroke-width="1.5" />
+<text x="356" y="376" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#6b6f78" text-anchor="middle">4</text>
+<circle cx="356" cy="418" r="13" fill="#f6f4ef" stroke="#9aa0a8" stroke-width="1.5" />
+<text x="356" y="422" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#6b6f78" text-anchor="middle">5</text>
+<text x="356" y="210" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#6b6f78" text-anchor="middle">citations</text>
+<circle cx="596" cy="326" r="26" fill="#a93226" />
+<circle cx="596" cy="326" r="33" fill="none" stroke="#a93226" stroke-width="1.5" opacity="0.4" />
+<text x="596" y="374" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#12151b" font-weight="700" text-anchor="middle">one source</text>
+<text x="596" y="392" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#6b6f78" text-anchor="middle">every path ends here</text>
+<text x="80" y="466" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#6b6f78">Node-disjoint paths to distinct roots, counted from the graph. No model asked.</text>
+<rect x="848" y="176" width="336" height="312" rx="12" fill="#fffdf8" stroke="#ddd8cc" stroke-width="1" />
+<text x="872" y="210" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#6b6f78" font-weight="600" letter-spacing="0.09em">WHAT KEYSTONE REPORTS</text>
+<text x="872" y="250" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#6b6f78">Independent support</text>
+<text x="872" y="276" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#a93226" font-weight="700">1</text>
+<text x="872" y="296" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#6b6f78">not 5</text>
+<line x1="872" y1="306" x2="1160" y2="304" stroke="#ddd8cc" stroke-width="1" stroke-linecap="round" />
+<text x="872" y="334" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#6b6f78">Single point of failure</text>
+<text x="872" y="360" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#12151b" font-weight="700">the shared root</text>
+<text x="872" y="380" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#6b6f78">remove it and the claim is unsupported</text>
+<line x1="872" y1="390" x2="1160" y2="388" stroke="#ddd8cc" stroke-width="1" stroke-linecap="round" />
+<text x="872" y="418" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#6b6f78">Blast radius</text>
+<text x="872" y="444" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#12151b" font-weight="700">through code and deps</text>
+<text x="872" y="464" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#6b6f78">what a change to it would reach</text>
+<line x1="56" y1="506" x2="1184" y2="506" stroke="#ddd8cc" stroke-width="1" stroke-linecap="round" />
+<text x="56" y="532" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#6b6f78">Five pages quoting one press release are one line of support, not five.</text>
+<text x="1184" y="532" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#12151b" font-weight="600" text-anchor="end">Don't build on a keystone you haven't inspected.</text>
+</svg>
